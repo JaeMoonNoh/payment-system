@@ -10,12 +10,6 @@ import com.payment.support.FakePgClient
 
 class PaymentCoreApplicationTests : IntegrationTest() {
 
-    @TestConfiguration
-    class Config {
-        @Bean
-        fun pgClient() = FakePgClient()
-    }
-
     @Autowired
     lateinit var context: ApplicationContext
 

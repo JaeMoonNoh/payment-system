@@ -5,12 +5,15 @@ import com.payment.port.PgCancelResult // 💡 취소 결과 임포트
 import com.payment.port.PgClient
 import com.payment.port.PgQueryResult
 import kotlinx.coroutines.delay
+import org.springframework.context.annotation.Primary
+import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
+@Component
+@Primary
 class FakePgClient : PgClient {
 
     var wasTransactionActiveDuringLastCall = false
-        private set
 
     private var defaultApprovalResult: PgApprovalResult = PgApprovalResult.Success("default-pg-tx")
     private var defaultQueryResult: PgQueryResult = PgQueryResult.Success("default-pg-tx")

@@ -17,12 +17,6 @@ import kotlin.test.assertEquals
  */
 class CancellationWorkerTest : IntegrationTest() {
 
-    @TestConfiguration
-    class Config {
-        @Bean
-        fun pgClient() = FakePgClient()
-    }
-
     // 💡 아직 CancellationWorker를 안 만들었으니 빨간 줄이 뜨는 게 정상입니다!
     @Autowired
     lateinit var cancellationWorker: CancellationWorker

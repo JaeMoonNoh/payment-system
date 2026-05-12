@@ -14,12 +14,6 @@ import kotlin.test.assertEquals
 
 class ReconciliationWorkerTest : IntegrationTest() {
 
-    @TestConfiguration
-    class Config {
-        @Bean
-        fun pgClient() = FakePgClient()
-    }
-
     @Autowired
     lateinit var reconciliationWorker: ReconciliationWorker
 

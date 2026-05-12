@@ -24,12 +24,6 @@ import kotlin.test.assertTrue
  */
 class PaymentAuthorizationTest : IntegrationTest() {
 
-    @TestConfiguration
-    class Config {
-        @Bean
-        fun pgClient() = FakePgClient()
-    }
-
     @Autowired
     lateinit var paymentService: PaymentService
 
