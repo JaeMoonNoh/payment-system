@@ -1,37 +1,57 @@
 package com.payment.domain
 
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.Id
+import jakarta.persistence.Table
 import java.time.LocalDateTime
 
-/**
- * DB 종속성이 1도 없는 순수 도메인 객체 (POJO).
- * 모든 필드는 외부에서 직접 변경할 수 없으며(private set), 오직 의미 있는 행위(메서드)를 통해서만 변경된다.
- */
+@Entity
+@Table(name = "payment_transactions")
 class PaymentTransaction(
+    
+    @Id
+    @Column(name = "order_id", updatable = false)
     val orderId: String,
+
+    @Column(name = "user_id", nullable = false, updatable = false)
     val userId: Long,
+
+    @Column(name = "cart_id", nullable = false, updatable = false)
     val cartId: Long,
-    // 괄호 안에서는 var/val을 빼고 생성용 파라미터로만 받습니다.
+
     status: PaymentStatus = PaymentStatus.PENDING,
     retryCount: Int = 0,
     pgQueryCount: Int = 0,
     cancelRetryCount: Int = 0,
+    
+    @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now()
 ) {
-    // 💡 실제 프로퍼티 선언과 private set은 클래스 바디 안에서 수행합니다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
     var status: PaymentStatus = status
-        private set
+        protected set 
 
+    @Column(name = "retry_count", nullable = false)
     var retryCount: Int = retryCount
-        private set
+        protected set
 
+    @Column(name = "pg_query_count", nullable = false)
     var pgQueryCount: Int = pgQueryCount
-        private set
+        protected set
 
+    @Column(name = "cancel_retry_count", nullable = false)
     var cancelRetryCount: Int = cancelRetryCount
-        private set
+        protected set
 
+    @Column(name = "updated_at", nullable = false)
     var updatedAt: LocalDateTime = LocalDateTime.now()
-        private set
+        protected set
+
+    // ─── 아래부터가 생략되었던 핵심 비즈니스 로직입니다 ───
 
     // [행위 1] 일반적인 상태 전이
     fun transitTo(target: PaymentStatus) {
@@ -60,7 +80,6 @@ class PaymentTransaction(
 
     // [행위 3-1] 망취소 실패 시 처리
     fun markAsCancelFailed() {
-        // 이 행위는 CANCEL_PENDING 상태에서만 일어나야 함
         check(this.status == PaymentStatus.CANCEL_PENDING) { "망취소 재시도는 CANCEL_PENDING 상태에서만 가능합니다." }
         
         this.cancelRetryCount++
