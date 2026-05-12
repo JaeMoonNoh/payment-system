@@ -28,3 +28,7 @@ server:
 
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
+
+pg:
+  api:
+    key: "test_sk_pP2YxJ4K87aXeB9bb1ymVRGZwXLO"

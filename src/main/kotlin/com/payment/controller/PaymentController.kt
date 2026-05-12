@@ -2,6 +2,8 @@ package com.payment.controller
 
 import com.payment.domain.AuthorizationResult
 import com.payment.domain.PaymentService
+import com.payment.util.WebhookSignatureValidator
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
@@ -48,11 +50,27 @@ class PaymentController(
      */
     @PostMapping("/webhook")
     suspend fun handleWebhook(
+        // 💡 PG사가 암호화해서 보내주는 헤더
         @RequestHeader("X-PG-Signature") signature: String,
-        @RequestBody payload: String
+        // 💡 RequestBody를 객체가 아닌 String(날것의 JSON)으로 받아야 암호화가 안 깨집니다!
+        @RequestBody payload: String 
     ): ResponseEntity<Unit> {
-        // TODO: Phase 5 후반부에서 HMAC 검증 로직 추가 예정
-        return ResponseEntity.ok().build()
+        
+        log.info("웹훅 수신됨 - 서명: $signature")
+
+        // 1. 철통 보안: Signature 검증
+        if (!signatureValidator.isValid(payload, signature)) {
+            // 검증 실패 시 해커에게 힌트를 주지 않기 위해 단순 401을 뱉고 통신을 끊습니다.
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+        }
+
+        // 2. 검증 통과! 이제 안전하게 비즈니스 로직을 처리합니다.
+        log.info("✅ 웹훅 시그니처 검증 통과! 데이터 정합성 동기화 시작.")
+        
+        // TODO: payload(JSON)를 파싱하여 orderId와 status를 추출한 뒤,
+        // paymentRepository.updateStatusWithCondition()을 호출해 상태를 멱등적으로 업데이트합니다.
+        
+        return ResponseEntity.ok().build() // PG사에게 "잘 받았음!" 200 OK 응답
     }
 }
 
