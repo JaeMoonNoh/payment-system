@@ -3,6 +3,7 @@ package com.payment.domain
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 
 interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
 
@@ -36,4 +37,30 @@ interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
         expectedStatus: PaymentStatus,
         newStatus: PaymentStatus,
     ): Int
+
+    @Query(
+        value = """
+            SELECT * FROM payment_transactions
+            WHERE (status = 'PENDING' AND created_at < NOW() - INTERVAL '3 minutes')
+               OR (status = 'PROCESSING' AND updated_at < NOW() - INTERVAL '10 minutes')
+            ORDER BY created_at ASC
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true
+    )
+    fun findZombiesAndLock(@Param("limit") limit: Int): List<PaymentTransaction>
+
+    // 💡 [행위 3 방어] 망취소 대상 논블로킹 선점 쿼리
+    @Query(
+        value = """
+            SELECT * FROM payment_transactions
+            WHERE status = 'CANCEL_PENDING'
+            ORDER BY updated_at ASC
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+        """,
+        nativeQuery = true
+    )
+    fun findCancellationsAndLock(@Param("limit") limit: Int): List<PaymentTransaction>
 }

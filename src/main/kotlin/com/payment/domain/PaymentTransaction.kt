@@ -55,6 +55,11 @@ class PaymentTransaction(
 
     // [행위 1] 일반적인 상태 전이
     fun transitTo(target: PaymentStatus) {
+        // 💡 멱등성 보장: 이미 목표 상태와 같으면 시간만 갱신하고 무시합니다. (PENDING -> PENDING 등)
+        if (this.status == target) {
+            this.updatedAt = LocalDateTime.now()
+            return
+        }
         check(status.canTransitTo(target)) { "상태 전이 불가: $status → $target" }
         this.status = target
         this.updatedAt = LocalDateTime.now()
@@ -63,18 +68,22 @@ class PaymentTransaction(
     // [행위 2-2] 워커 선점 실패 (Poison Pill)
     fun markAsFailedByWorker() {
         this.retryCount++
-        this.updatedAt = LocalDateTime.now()
         if (this.retryCount >= 5) {
             transitTo(PaymentStatus.MANUAL_INTERVENTION)
+        } else {
+            // 💡 임계치 미달이면 다음 워커가 잡을 수 있도록 대기열로 돌려보냄
+            transitTo(PaymentStatus.PENDING) 
         }
     }
 
     // [행위 2-3] 가짜 404 수신 시 처리
     fun recordFake404() {
         this.pgQueryCount++
-        this.updatedAt = LocalDateTime.now()
         if (this.pgQueryCount >= 5) {
             transitTo(PaymentStatus.MANUAL_INTERVENTION)
+        } else {
+            // 💡 404도 일시적 오류이므로 대기열로 돌려보냄
+            transitTo(PaymentStatus.PENDING) 
         }
     }
 
@@ -83,9 +92,11 @@ class PaymentTransaction(
         check(this.status == PaymentStatus.CANCEL_PENDING) { "망취소 재시도는 CANCEL_PENDING 상태에서만 가능합니다." }
         
         this.cancelRetryCount++
-        this.updatedAt = LocalDateTime.now()
         if (this.cancelRetryCount >= 5) {
             transitTo(PaymentStatus.MANUAL_REFUND_REQUIRED)
+        } else {
+            // 시간 갱신을 위해 재귀호출
+            transitTo(PaymentStatus.CANCEL_PENDING)
         }
     }
 }

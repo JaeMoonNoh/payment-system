@@ -121,6 +121,9 @@ class PaymentStatusTransitionTest {
         val tx = createWithStatus(terminalStatus)
 
         PaymentStatus.entries.forEach { target ->
+            // 💡 이 줄을 추가합니다! (자기 자신으로의 전이는 멱등성 덕분에 에러가 나지 않으므로 테스트 예외 처리)
+            if (terminalStatus == target) return@forEach
+
             assertThrows<IllegalStateException> {
                 tx.transitTo(target)
             }

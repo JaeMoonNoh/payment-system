@@ -28,7 +28,10 @@ class PaymentTransactionDomainTest {
         val tx = PaymentTransaction("order-1", 1L, 100L, PaymentStatus.PROCESSING)
 
         // when
-        repeat(5) { tx.markAsFailedByWorker() }
+        repeat(5) {
+            tx.transitTo(PaymentStatus.PROCESSING)
+            tx.markAsFailedByWorker()
+        }
 
         // then
         assertEquals(5, tx.retryCount)
@@ -41,7 +44,10 @@ class PaymentTransactionDomainTest {
         val tx = PaymentTransaction("order-1", 1L, 100L, PaymentStatus.PROCESSING)
 
         // when
-        repeat(5) { tx.recordFake404() }
+        repeat(5) {
+            tx.transitTo(PaymentStatus.PROCESSING)
+            tx.recordFake404()
+        }
 
         // then
         assertEquals(5, tx.pgQueryCount)
