@@ -22,15 +22,19 @@ class ReconciliationProcessor(
     }
 
     @Transactional
-    fun processResult(orderId: String, result: PgQueryResult) {
-        val tx = paymentRepository.findById(orderId).orElse(null) ?: return
+    fun processGatheredResults(results: List<Pair<String, PgQueryResult>>) {
+        if (results.isEmpty()) return
 
-        when (result) {
-            is PgQueryResult.Success -> tx.transitTo(PaymentStatus.SUCCESS)
-            is PgQueryResult.Failed -> tx.transitTo(PaymentStatus.FAILED)
-            is PgQueryResult.NotFound -> tx.recordFake404()
-            // 💡 Timeout과 Error는 모두 워커 실패로 간주하여 Poison Pill 카운터를 누적합니다.
-            is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.markAsFailedByWorker() 
+        // 단일 트랜잭션 내에서 처리하므로 커넥션 풀을 1번만, 짧게 점유합니다!
+        for ((orderId, result) in results) {
+            val tx = paymentRepository.findById(orderId).orElse(null) ?: continue
+
+            when (result) {
+                is PgQueryResult.Success -> tx.transitTo(PaymentStatus.SUCCESS)
+                is PgQueryResult.Failed -> tx.transitTo(PaymentStatus.FAILED)
+                is PgQueryResult.NotFound -> tx.recordFake404()
+                is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.markAsFailedByWorker() 
+            }
         }
     }
 }
@@ -98,13 +102,13 @@ class ReconciliationWorker(
 
     override fun getPhase(): Int = Integer.MAX_VALUE
 
-    // 기존에 작성하신 완벽한 비동기 로직은 그대로 둡니다.
     suspend fun healZombies() = coroutineScope {
         val zombies = processor.claimZombies(100) // 한 번에 최대 100건만 가져옴
 
         if (zombies.isEmpty()) return@coroutineScope
 
-        val jobs = zombies.map { tx ->
+        // 1. [Scatter] 외부 통신만 병렬 처리 (DB 커넥션 미사용)
+        val apiResults = zombies.map { tx ->
             async {
                 val result = try {
                     pgClient.checkStatus(tx.orderId)
@@ -112,10 +116,11 @@ class ReconciliationWorker(
                     PgQueryResult.Error("PG 통신 에러: ${e.message}")
                 }
                 
-                processor.processResult(tx.orderId, result)
+                tx.orderId to result
             }
-        }
+        }.awaitAll() // 100건 비동기 완료 대기
         
-        jobs.awaitAll()
+        // 2. [Gather] 수집된 결과를 단일 트랜잭션으로 일괄 처리
+        processor.processGatheredResults(apiResults)
     }
 }

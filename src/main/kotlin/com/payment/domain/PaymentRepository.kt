@@ -63,4 +63,12 @@ interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
         nativeQuery = true
     )
     fun findCancellationsAndLock(@Param("limit") limit: Int): List<PaymentTransaction>
+
+    // clearAutomatically = true: 영속성 컨텍스트(1차 캐시)를 초기화하여 데이터 정합성을 맞춥니다.
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE PaymentTransaction p SET p.status = :status WHERE p.orderId IN :orderIds")
+    fun updateStatusBulk(
+        @Param("orderIds") orderIds: List<String>, 
+        @Param("status") status: PaymentStatus
+    ): Int
 }

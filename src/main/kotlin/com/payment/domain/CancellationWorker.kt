@@ -25,12 +25,19 @@ class CancellationProcessor(
 
     // [TX 6] 외부 통신(취소) 결과를 DB에 최종 동기화
     @Transactional
-    fun processResult(orderId: String, result: PgCancelResult) {
-        val tx = paymentRepository.findById(orderId).orElse(null) ?: return
+    fun processGatheredResults(results: List<Pair<String, PgCancelResult>>) {
+        // 1. 성공한 건들: 복잡한 로직이 필요 없으므로 Bulk Update로 성능 극대화
+        val successIds = results.filter { it.second is PgCancelResult.Success }.map { it.first }
+        if (successIds.isNotEmpty()) {
+            paymentRepository.updateStatusBulk(successIds, PaymentStatus.CANCELED) // 기존 성공 상태값에 맞게 수정
+        }
 
-        when (result) {
-            is PgCancelResult.Success -> tx.transitTo(PaymentStatus.CANCELED)
-            is PgCancelResult.Failed, is PgCancelResult.Error -> tx.markAsCancelFailed()
+        // 2. 실패한 건들: 카운터 증가 등 엔티티 내부의 도메인 로직이 필요하므로 직접 호출
+        val failedResults = results.filter { it.second !is PgCancelResult.Success }
+        for ((orderId, _) in failedResults) {
+            val tx = paymentRepository.findById(orderId).orElse(null) ?: continue
+            // 💡 여기서 드디어 테스트가 기대하는 '카운터 증가 후 CANCEL_PENDING 유지' 로직이 실행됩니다!
+            tx.markAsCancelFailed() 
         }
     }
 }
@@ -123,26 +130,23 @@ class CancellationWorker(
     // 기존 비즈니스 로직 (완벽하게 그대로 유지!)
     // =====================================================================
     suspend fun processCancellations() = coroutineScope {
-        // 1. 망취소 대상 선점 (락 해제)
         val targets = processor.claimCancellations(100)
-
         if (targets.isEmpty()) return@coroutineScope
 
-        // 2. 외부 통신 [No TX Area] - 코루틴으로 병렬(Concurrent) 취소 요청
-        val jobs = targets.map { tx ->
+        // 1. [Scatter] PG사 API 호출만 async로 병렬 처리 (DB 커넥션 사용 X)
+        val apiResults = targets.map { tx ->
             async {
                 val result = try {
                     pgClient.cancelPayment(tx.orderId)
                 } catch (e: Exception) {
                     PgCancelResult.Error("네트워크 타임아웃/에러: ${e.message}")
                 }
-                
-                // 3. 개별 건마다 짧은 트랜잭션으로 상태 보정
-                processor.processResult(tx.orderId, result)
+                // 결과와 orderId를 Pair로 묶어서 반환
+                tx.orderId to result 
             }
-        }
-        
-        // 모든 병렬 취소가 끝날 때까지 대기
-        jobs.awaitAll()
+        }.awaitAll() // 100건 대기
+
+        // 2. [Gather & Process] 취합된 결과를 프로세서로 넘겨서 단일 트랜잭션 내에서 깔끔하게 처리!
+        processor.processGatheredResults(apiResults)
     }
 }
