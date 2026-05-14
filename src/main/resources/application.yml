@@ -29,6 +29,10 @@ server:
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
 
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%thread] [%X{traceId}] %logger{36} : %m%n"
+
 pg:
   api:
     key: "test_sk_pP2YxJ4K87aXeB9bb1ymVRGZwXLO"
