@@ -2,17 +2,16 @@ package com.payment.domain
 
 import com.payment.port.PgCancelResult
 import com.payment.port.PgClient
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
-import org.springframework.scheduling.annotation.Scheduled
+import kotlinx.coroutines.*
+import org.slf4j.LoggerFactory
+import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 트랜잭션(TX) 경계를 관리하는 망취소 전용 프로세서
+ * 트랜잭션(TX) 경계를 관리하는 망취소 전용 프로세서 (변경 없음)
  */
 @Service
 class CancellationProcessor(
@@ -38,19 +37,83 @@ class CancellationProcessor(
 
 /**
  * 비즈니스 흐름과 외부 통신(No TX Area)을 오케스트레이션하는 망취소 워커
+ * 💡 SmartLifecycle을 구현하여 완벽한 Graceful Shutdown을 지원하도록 업그레이드!
  */
 @Component
 class CancellationWorker(
     private val processor: CancellationProcessor,
     private val pgClient: PgClient
-) {
-    // 💡 2, 3, 4번 단계 적용: 스프링 스케줄러가 진입할 수 있는 다리(Bridge) 역할
-    @Scheduled(fixedDelay = 10000)
-    fun runScheduledWorker() = runBlocking {
-        processCancellations()
+) : SmartLifecycle {
+
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    // 워커의 실행 상태를 관리하는 변수들
+    private var isRunning = false
+    private val isShuttingDown = AtomicBoolean(false)
+    
+    // 워커 전용 코루틴 스코프 (비즈니스 로직에 영향받지 않도록 분리)
+    private val workerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var activeJob: Job? = null
+
+    /**
+     * 1. 시작: 기존 @Scheduled를 대체하며, 스프링 기동 시 루프를 시작합니다.
+     */
+    override fun start() {
+        log.info("🚀 CancellationWorker 가동 시작")
+        isRunning = true
+        isShuttingDown.set(false)
+
+        activeJob = workerScope.launch {
+            // 종료 시그널(isShuttingDown)이 오기 전까지 무한 반복
+            while (isRunning && !isShuttingDown.get()) {
+                try {
+                    processCancellations()
+                    delay(10000) // 기존 @Scheduled(fixedDelay = 10000)를 대체하는 10초 대기
+                } catch (e: CancellationException) {
+                    log.info("CancellationWorker 코루틴 정상 취소됨")
+                    break
+                } catch (e: Exception) {
+                    log.error("🚨 CancellationWorker 실행 중 에러 발생", e)
+                    delay(5000) // 에러 시 폭주 방지를 위해 잠시 대기
+                }
+            }
+        }
     }
 
-    // 기존 비즈니스 로직은 그대로 유지
+    /**
+     * 2. 종료: SIGTERM 수신 시 안전하게 현재 배치를 마무리하고 대기합니다.
+     */
+    override fun stop() {
+        log.info("🛑 Graceful Shutdown 감지: 신규 배치 진입을 차단하고 현재 배치를 대기합니다...")
+        
+        isShuttingDown.set(true) // 신규 루프 진입 차단
+
+        // 현재 처리 중인 processCancellations()가 끝날 때까지 블로킹
+        runBlocking {
+            activeJob?.join()
+        }
+
+        workerScope.cancel()
+        isRunning = false
+        
+        log.info("✅ CancellationWorker 현재 배치 완료 및 안전 종료 성공.")
+    }
+
+    override fun stop(callback: Runnable) {
+        stop()
+        callback.run()
+    }
+
+    override fun isRunning(): Boolean = isRunning
+
+    /**
+     * 3. [핵심] 종료 우선순위 지정: DB 커넥션 풀(HikariCP)보다 먼저 종료되도록 강제합니다.
+     */
+    override fun getPhase(): Int = Integer.MAX_VALUE
+
+    // =====================================================================
+    // 기존 비즈니스 로직 (완벽하게 그대로 유지!)
+    // =====================================================================
     suspend fun processCancellations() = coroutineScope {
         // 1. 망취소 대상 선점 (락 해제)
         val targets = processor.claimCancellations(100)
