@@ -66,8 +66,15 @@ class CancellationWorker(
         activeJob = workerScope.launch {
             // 종료 시그널(isShuttingDown)이 오기 전까지 무한 반복
             while (isRunning && !isShuttingDown.get()) {
+                // 💡 워커 루프 1회당 고유한 Trace ID 발급 (MDC 주입)
+                val traceId = java.util.UUID.randomUUID().toString().replace("-", "worker")
+                
                 try {
-                    processCancellations()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.slf4j.MDCContext(mapOf("traceId" to traceId))) {
+                        log.info("▶️ 망취소 워커(CancellationWorker) 배치 실행 시작")
+                        processCancellations()
+                        log.info("⏹️ 망취소 워커 배치 실행 종료")
+                    }
                     delay(10000) // 기존 @Scheduled(fixedDelay = 10000)를 대체하는 10초 대기
                 } catch (e: CancellationException) {
                     log.info("CancellationWorker 코루틴 정상 취소됨")
