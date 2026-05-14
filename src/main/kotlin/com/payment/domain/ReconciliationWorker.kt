@@ -2,10 +2,7 @@ package com.payment.domain
 
 import com.payment.port.PgClient
 import com.payment.port.PgQueryResult
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -42,12 +39,64 @@ class ReconciliationProcessor(
 class ReconciliationWorker(
     private val processor: ReconciliationProcessor,
     private val pgClient: PgClient
-) {
-    // 💡 스프링 스케줄러가 호출할 수 있는 일반(Non-suspend) 진입점 생성!
-    @Scheduled(fixedDelay = 10000) // 10초(10000ms) 간격으로 실행
-    fun runScheduledWorker() = runBlocking {
-        healZombies()
+) : org.springframework.context.SmartLifecycle {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
+    private var isRunning = false
+    private val isShuttingDown = java.util.concurrent.atomic.AtomicBoolean(false)
+    
+    private val workerScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+    private var activeJob: kotlinx.coroutines.Job? = null
+
+    override fun start() {
+        log.info("🚀 ReconciliationWorker 가동 시작")
+        isRunning = true
+        isShuttingDown.set(false)
+
+        activeJob = workerScope.launch {
+            while (isRunning && !isShuttingDown.get()) {
+                val traceId = java.util.UUID.randomUUID().toString().replace("-", "worker")
+                
+                try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.slf4j.MDCContext(mapOf("traceId" to traceId))) {
+                        log.info("▶️ 좀비 트랜잭션 치유 워커(ReconciliationWorker) 배치 실행 시작")
+                        healZombies()
+                        log.info("⏹️ 치유 워커 배치 실행 종료")
+                    }
+                    kotlinx.coroutines.delay(10000)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    log.info("ReconciliationWorker 코루틴 정상 취소됨")
+                    break
+                } catch (e: Exception) {
+                    log.error("🚨 ReconciliationWorker 실행 중 에러 발생", e)
+                    kotlinx.coroutines.delay(5000)
+                }
+            }
+        }
     }
+
+    override fun stop() {
+        log.info("🛑 Graceful Shutdown 감지: 신규 배치 진입을 차단하고 현재 배치를 대기합니다 (ReconciliationWorker)...")
+        isShuttingDown.set(true)
+
+        runBlocking {
+            activeJob?.join()
+            workerScope.cancel()
+        }
+
+        isRunning = false
+        log.info("✅ ReconciliationWorker 현재 배치 완료 및 안전 종료 성공.")
+    }
+
+    override fun stop(callback: Runnable) {
+        stop()
+        callback.run()
+    }
+
+    override fun isRunning(): Boolean = isRunning
+
+    override fun getPhase(): Int = Integer.MAX_VALUE
 
     // 기존에 작성하신 완벽한 비동기 로직은 그대로 둡니다.
     suspend fun healZombies() = coroutineScope {
