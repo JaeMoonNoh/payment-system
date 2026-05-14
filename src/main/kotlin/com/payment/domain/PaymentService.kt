@@ -98,7 +98,7 @@ class PaymentService(
     }
 
     @Transactional
-    suspend fun syncWebhookStatus(orderId: String, newStatusString: String) {
+    fun syncWebhookStatus(orderId: String, newStatusString: String) {
         // 1. 문자열로 온 상태를 도메인 객체(enum)로 변환
         val newStatus = when (newStatusString.uppercase()) {
             "SUCCESS", "DONE" -> PaymentStatus.SUCCESS
