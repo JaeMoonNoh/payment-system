@@ -1,5 +1,7 @@
 package com.payment.controller
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
 import com.payment.domain.AuthorizationResult
 import com.payment.domain.PaymentService
 import com.payment.util.WebhookSignatureValidator
@@ -12,10 +14,9 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1/payments")
 class PaymentController(
     private val paymentService: PaymentService,
-    // 💡 에러 원인 1: 이 부분이 누락되어서 'signatureValidator'를 못 찾았습니다!
-    private val signatureValidator: WebhookSignatureValidator 
+    private val signatureValidator: WebhookSignatureValidator,
+    private val objectMapper: ObjectMapper // 💡 1. JSON 파싱을 위해 Jackson 빈 주입!
 ) {
-    // 💡 에러 원인 2: 이 부분이 누락되어서 'log'를 못 찾았습니다!
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
@@ -61,14 +62,38 @@ class PaymentController(
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         }
 
-        // 2. 검증 통과
+        // 2. 검증 통과! 데이터 추출
         log.info("✅ 웹훅 시그니처 검증 통과! 데이터 정합성 동기화 시작.")
         
-        // TODO: payload 파싱 및 paymentRepository.updateStatusWithCondition() 위임 로직
+        val webhookData = try {
+            // 💡 2. 검증이 끝난 안전한 JSON 문자열을 코틀린 객체로 파싱합니다.
+            objectMapper.readValue<WebhookPayload>(payload)
+        } catch (e: Exception) {
+            log.error("🚨 웹훅 페이로드 파싱 실패: $payload", e)
+            return ResponseEntity.badRequest().build()
+        }
+
+        // 💡 3. 서비스 계층으로 위임 (트랜잭션 처리를 위해 컨트롤러에서 Repository 직접 호출은 피합니다)
+        // paymentService 내부에 paymentRepository.updateStatusWithCondition()을 호출하는 메서드가 있다고 가정합니다.
+        try {
+            paymentService.syncWebhookStatus(webhookData.orderId, webhookData.status)
+            log.info("✅ 웹훅 데이터 동기화 완료: orderId=${webhookData.orderId}, status=${webhookData.status}")
+        } catch (e: Exception) {
+            log.error("🚨 웹훅 상태 업데이트 중 에러 발생", e)
+            // 에러가 나도 PG사에게는 200을 줘서 재시도를 막거나, 500을 줘서 다시 쏘게 만들 수 있습니다.
+            // 여기서는 내부 에러 시 재시도를 유도하기 위해 500을 반환합니다.
+            return ResponseEntity.internalServerError().build()
+        }
         
         return ResponseEntity.ok().build()
     }
 }
+
+// 💡 4. PG사가 보내주는 웹훅 JSON을 담을 DTO 추가
+data class WebhookPayload(
+    val orderId: String,
+    val status: String
+)
 
 data class PaymentRequest(val userId: Long, val cartId: Long)
 
