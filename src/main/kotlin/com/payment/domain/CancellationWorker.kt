@@ -86,15 +86,16 @@ class CancellationWorker(
     override fun stop() {
         log.info("🛑 Graceful Shutdown 감지: 신규 배치 진입을 차단하고 현재 배치를 대기합니다...")
         
-        isShuttingDown.set(true) // 신규 루프 진입 차단
+        isShuttingDown.set(true) // 1. 신규 루프 진입 차단
 
-        // 현재 처리 중인 processCancellations()가 끝날 때까지 블로킹
+        // 2. 현재 처리 중인 processCancellations()가 끝날 때까지 블로킹
         runBlocking {
             activeJob?.join()
+            workerScope.cancel() // 스코프 정리
         }
 
-        workerScope.cancel()
-        isRunning = false
+        // 💡 [핵심 변경] 반드시 블록이 끝난 후에 false를 대입해야 스프링이 안전함을 인지합니다.
+        isRunning = false 
         
         log.info("✅ CancellationWorker 현재 배치 완료 및 안전 종료 성공.")
     }
