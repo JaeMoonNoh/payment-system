@@ -5,6 +5,8 @@ import com.payment.port.PgClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,9 +30,7 @@ class CancellationProcessor(
         val tx = paymentRepository.findById(orderId).orElse(null) ?: return
 
         when (result) {
-            // 성공 시 최종 취소 상태로 변경
             is PgCancelResult.Success -> tx.transitTo(PaymentStatus.CANCELED)
-            // 실패 또는 에러 시 도메인 규칙에 따라 카운터 증가 (5회 이상 시 MANUAL_REFUND_REQUIRED)
             is PgCancelResult.Failed, is PgCancelResult.Error -> tx.markAsCancelFailed()
         }
     }
@@ -44,6 +44,13 @@ class CancellationWorker(
     private val processor: CancellationProcessor,
     private val pgClient: PgClient
 ) {
+    // 💡 2, 3, 4번 단계 적용: 스프링 스케줄러가 진입할 수 있는 다리(Bridge) 역할
+    @Scheduled(fixedDelay = 10000)
+    fun runScheduledWorker() = runBlocking {
+        processCancellations()
+    }
+
+    // 기존 비즈니스 로직은 그대로 유지
     suspend fun processCancellations() = coroutineScope {
         // 1. 망취소 대상 선점 (락 해제)
         val targets = processor.claimCancellations(100)
