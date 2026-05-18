@@ -1,5 +1,6 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import com.payment.port.PgCancelResult
 import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
@@ -22,7 +23,7 @@ class CancellationWorkerTest : IntegrationTest() {
     lateinit var cancellationWorker: CancellationWorker
 
     @Autowired
-    lateinit var paymentRepository: PaymentRepository
+    lateinit var paymentRepository: PaymentRepositoryPort
 
     @Autowired
     lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
@@ -52,7 +53,7 @@ class CancellationWorkerTest : IntegrationTest() {
         cancellationWorker.processCancellations()
 
         // then: 도메인 상태가 CANCELED(취소 완료)로 변경되어야 함
-        val resultTx = paymentRepository.findById("cancel-1").get()
+        val resultTx = paymentRepository.findById("cancel-1")!!
         assertEquals(PaymentStatus.CANCELED, resultTx.status)
     }
 
@@ -75,7 +76,7 @@ class CancellationWorkerTest : IntegrationTest() {
         cancellationWorker.processCancellations()
 
         // then: 상태는 유지, 카운터만 증가
-        val resultTx = paymentRepository.findById("cancel-2").get()
+        val resultTx = paymentRepository.findById("cancel-2")!!
         assertEquals(PaymentStatus.CANCEL_PENDING, resultTx.status)
         assertEquals(1, resultTx.cancelRetryCount)
     }

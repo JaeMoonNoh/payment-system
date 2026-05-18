@@ -1,8 +1,8 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import com.payment.port.PgApprovalResult
 import com.payment.port.PaymentGatewayPort
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -13,7 +13,7 @@ import java.util.UUID
 class PaymentService(
     private val transactionCreator: PaymentTransactionCreator,
     private val resultApplier: PaymentResultApplier,
-    private val paymentRepository: PaymentRepository,
+    private val paymentRepository: PaymentRepositoryPort,
     private val paymentGateway: PaymentGatewayPort,
 ) {
     // 💡 Controller부터 여기로 이어질 suspend 함수 (코루틴)

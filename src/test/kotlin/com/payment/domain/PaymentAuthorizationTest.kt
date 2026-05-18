@@ -1,5 +1,6 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import com.payment.port.PgApprovalResult
 import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
@@ -28,7 +29,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
     lateinit var paymentService: PaymentService
 
     @Autowired
-    lateinit var paymentRepository: PaymentRepository
+    lateinit var paymentRepository: PaymentRepositoryPort
 
     @Autowired
     lateinit var resultApplier: PaymentResultApplier
@@ -128,7 +129,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
 
         // then
         assertIs<AuthorizationResult.Approved>(result)
-        val saved = paymentRepository.findById(result.orderId).get()
+        val saved = paymentRepository.findById(result.orderId)!!
         assertEquals(PaymentStatus.SUCCESS, saved.status)
     }
 
@@ -142,7 +143,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
 
         // then
         assertIs<AuthorizationResult.Declined>(result)
-        val saved = paymentRepository.findById(result.orderId).get()
+        val saved = paymentRepository.findById(result.orderId)!!
         assertEquals(PaymentStatus.FAILED, saved.status)
     }
 
@@ -156,7 +157,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
 
         // then: PENDING 유지 (워커가 후속 처리)
         assertIs<AuthorizationResult.PendingRetry>(result)
-        val saved = paymentRepository.findById(result.orderId).get()
+        val saved = paymentRepository.findById(result.orderId)!!
         assertEquals(PaymentStatus.PENDING, saved.status)
     }
 

@@ -1,0 +1,34 @@
+package com.payment.port
+
+import com.payment.domain.PaymentStatus
+import com.payment.domain.PaymentTransaction
+
+/**
+ * 도메인 계층이 영속성 인프라에 요구하는 계약(Port).
+ * 구현체(Adapter)는 infrastructure 패키지에 위치합니다.
+ */
+interface PaymentRepositoryPort {
+    fun save(transaction: PaymentTransaction): PaymentTransaction
+    fun findById(orderId: String): PaymentTransaction?
+    fun findActiveByUserIdAndCartId(
+        userId: Long,
+        cartId: Long,
+        statuses: List<PaymentStatus> = listOf(PaymentStatus.PENDING, PaymentStatus.PROCESSING)
+    ): PaymentTransaction?
+
+    fun updateStatusWithCondition(
+        orderId: String,
+        expectedStatus: PaymentStatus,
+        newStatus: PaymentStatus,
+    ): Int
+
+    fun findZombiesAndLock(limit: Int): List<PaymentTransaction>
+    fun findCancellationsAndLock(limit: Int): List<PaymentTransaction>
+
+    fun updateStatusBulk(
+        orderIds: List<String>,
+        status: PaymentStatus
+    ): Int
+
+    fun deleteAll()
+}

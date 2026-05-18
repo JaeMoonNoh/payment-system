@@ -1,54 +1,35 @@
 package com.payment.domain
 
-import jakarta.persistence.Column
-import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.Table
 import java.time.LocalDateTime
 
-@Entity
-@Table(name = "payment_transactions")
+/**
+ * 순수 도메인 모델 — JPA/Spring 등 프레임워크 의존성 없음.
+ * 모든 상태 전이 규칙과 비즈니스 불변식이 이 클래스 내부에 캡슐화됩니다.
+ */
 class PaymentTransaction(
-    
-    @Id
-    @Column(name = "order_id", updatable = false)
     val orderId: String,
-
-    @Column(name = "user_id", nullable = false, updatable = false)
     val userId: Long,
-
-    @Column(name = "cart_id", nullable = false, updatable = false)
     val cartId: Long,
-
     status: PaymentStatus = PaymentStatus.PENDING,
     retryCount: Int = 0,
     pgQueryCount: Int = 0,
     cancelRetryCount: Int = 0,
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    updatedAt: LocalDateTime = LocalDateTime.now()
 ) {
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
     var status: PaymentStatus = status
         protected set 
 
-    @Column(name = "retry_count", nullable = false)
     var retryCount: Int = retryCount
         protected set
 
-    @Column(name = "pg_query_count", nullable = false)
     var pgQueryCount: Int = pgQueryCount
         protected set
 
-    @Column(name = "cancel_retry_count", nullable = false)
     var cancelRetryCount: Int = cancelRetryCount
         protected set
 
-    @Column(name = "updated_at", nullable = false)
-    var updatedAt: LocalDateTime = LocalDateTime.now()
+    var updatedAt: LocalDateTime = updatedAt
         protected set
 
     // ─── 아래부터가 생략되었던 핵심 비즈니스 로직입니다 ───

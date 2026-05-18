@@ -1,5 +1,6 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -7,7 +8,7 @@ import java.util.UUID
 
 @Service
 class PaymentTransactionCreator(
-    private val paymentRepository: PaymentRepository,
+    private val paymentRepository: PaymentRepositoryPort,
 ) {
     @Transactional
     fun createPending(userId: Long, cartId: Long): PaymentTransaction? {

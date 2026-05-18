@@ -1,32 +1,35 @@
-package com.payment.domain
+package com.payment.infrastructure.db
 
+import com.payment.domain.PaymentStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
-interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
+/**
+ * Spring Data JPA 전용 리포지토리.
+ * 도메인 계층은 이 인터페이스를 직접 참조하지 않습니다.
+ */
+interface JpaPaymentRepository : JpaRepository<PaymentTransactionEntity, String> {
 
-    // [행위 1-1 방어] 진행 중인 Active 주문이 있는지 조회
     @Query(
         """
-        SELECT t FROM PaymentTransaction t
+        SELECT t FROM PaymentTransactionEntity t
         WHERE t.userId = :userId
           AND t.cartId = :cartId
           AND t.status IN :statuses
         """
     )
     fun findActiveByUserIdAndCartId(
-        userId: Long, 
-        cartId: Long, 
-        statuses: List<PaymentStatus> = listOf(PaymentStatus.PENDING, PaymentStatus.PROCESSING)
-    ): PaymentTransaction?
+        userId: Long,
+        cartId: Long,
+        statuses: List<PaymentStatus>
+    ): PaymentTransactionEntity?
 
-    // [행위 1-3 방어] 웹훅 레이스 컨디션 방어를 위한 조건부 업데이트
     @Modifying
     @Query(
         """
-        UPDATE PaymentTransaction t
+        UPDATE PaymentTransactionEntity t
         SET t.status = :newStatus, t.updatedAt = CURRENT_TIMESTAMP
         WHERE t.orderId = :orderId
           AND t.status = :expectedStatus
@@ -49,9 +52,8 @@ interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
         """,
         nativeQuery = true
     )
-    fun findZombiesAndLock(@Param("limit") limit: Int): List<PaymentTransaction>
+    fun findZombiesAndLock(@Param("limit") limit: Int): List<PaymentTransactionEntity>
 
-    // 💡 [행위 3 방어] 망취소 대상 논블로킹 선점 쿼리
     @Query(
         value = """
             SELECT * FROM payment_transactions
@@ -62,13 +64,12 @@ interface PaymentRepository : JpaRepository<PaymentTransaction, String> {
         """,
         nativeQuery = true
     )
-    fun findCancellationsAndLock(@Param("limit") limit: Int): List<PaymentTransaction>
+    fun findCancellationsAndLock(@Param("limit") limit: Int): List<PaymentTransactionEntity>
 
-    // clearAutomatically = true: 영속성 컨텍스트(1차 캐시)를 초기화하여 데이터 정합성을 맞춥니다.
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE PaymentTransaction p SET p.status = :status WHERE p.orderId IN :orderIds")
+    @Query("UPDATE PaymentTransactionEntity p SET p.status = :status WHERE p.orderId IN :orderIds")
     fun updateStatusBulk(
-        @Param("orderIds") orderIds: List<String>, 
+        @Param("orderIds") orderIds: List<String>,
         @Param("status") status: PaymentStatus
     ): Int
 }

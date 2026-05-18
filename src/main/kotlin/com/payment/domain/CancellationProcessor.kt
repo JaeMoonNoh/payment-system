@@ -1,5 +1,6 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import com.payment.port.PgCancelResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -9,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Service
 class CancellationProcessor(
-    private val paymentRepository: PaymentRepository
+    private val paymentRepository: PaymentRepositoryPort
 ) {
     // [TX 5] 취소 대상 데이터 선점 (DB 커넥션 즉시 반납)
     @Transactional
@@ -29,9 +30,11 @@ class CancellationProcessor(
         // 2. 실패한 건들: 카운터 증가 등 엔티티 내부의 도메인 로직이 필요하므로 직접 호출
         val failedResults = results.filter { it.second !is PgCancelResult.Success }
         for ((orderId, _) in failedResults) {
-            val tx = paymentRepository.findById(orderId).orElse(null) ?: continue
+            val tx = paymentRepository.findById(orderId) ?: continue
             // 💡 여기서 드디어 테스트가 기대하는 '카운터 증가 후 CANCEL_PENDING 유지' 로직이 실행됩니다!
-            tx.markAsCancelFailed() 
+            tx.markAsCancelFailed()
+            // 💡 JPA 더티체킹이 아닌 명시적 save로 영속화 (도메인-엔티티 분리에 따른 필수 변경)
+            paymentRepository.save(tx)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.payment.domain
 
+import com.payment.port.PaymentRepositoryPort
 import com.payment.port.PgQueryResult
 import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
@@ -18,7 +19,7 @@ class ReconciliationWorkerTest : IntegrationTest() {
     lateinit var reconciliationWorker: ReconciliationWorker
 
     @Autowired
-    lateinit var paymentRepository: PaymentRepository
+    lateinit var paymentRepository: PaymentRepositoryPort
 
     @Autowired
     lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
@@ -47,7 +48,7 @@ class ReconciliationWorkerTest : IntegrationTest() {
         reconciliationWorker.healZombies()
 
         // then
-        val healedTx = paymentRepository.findById("zombie-1").get()
+        val healedTx = paymentRepository.findById("zombie-1")!!
         assertEquals(PaymentStatus.SUCCESS, healedTx.status)
     }
 
@@ -69,7 +70,7 @@ class ReconciliationWorkerTest : IntegrationTest() {
         reconciliationWorker.healZombies()
 
         // then
-        val healedTx = paymentRepository.findById("zombie-2").get()
+        val healedTx = paymentRepository.findById("zombie-2")!!
         assertEquals(PaymentStatus.PENDING, healedTx.status) 
         assertEquals(1, healedTx.pgQueryCount) 
     }
