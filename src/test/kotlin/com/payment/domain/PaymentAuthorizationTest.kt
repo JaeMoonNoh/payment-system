@@ -1,7 +1,7 @@
 package com.payment.domain
 
 import com.payment.port.PgApprovalResult
-import com.payment.support.FakePgClient
+import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * Classicist TDD:
  * - 실제 PostgreSQL (Testcontainers)
  * - 내부 협력자(Repository, Service) 실제 사용
- * - 외부 경계(PG API)만 FakePgClient로 대체
+ * - 외부 경계(PG API)만 FakePaymentGatewayPort로 대체
  */
 class PaymentAuthorizationTest : IntegrationTest() {
 
@@ -37,12 +37,12 @@ class PaymentAuthorizationTest : IntegrationTest() {
     lateinit var transactionCreator: PaymentTransactionCreator
 
     @Autowired
-    lateinit var fakePgClient: FakePgClient
+    lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
 
     @BeforeEach
     fun setUp() {
         paymentRepository.deleteAll()
-        fakePgClient.reset()
+        fakePaymentGatewayPort.reset()
     }
 
     // ══════════════════════════════════════════
@@ -52,7 +52,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `동일 userId + cartId로 PENDING 건이 있으면 Conflict를 반환한다`() = runBlocking {
         // given: 첫 번째 결제가 PENDING으로 생성됨 (PG 타임아웃으로 PENDING 유지)
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Timeout("PG 응답 지연"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Timeout("PG 응답 지연"))
         paymentService.authorize(userId = 1L, cartId = 100L)
 
         // when: 동일 유저+장바구니로 재시도
@@ -65,11 +65,11 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `다른 userId면 동일 cartId라도 결제가 허용된다`() = runBlocking {
         // given
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
         paymentService.authorize(userId = 1L, cartId = 100L)
 
         // when: 다른 유저
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-2"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-2"))
         val result = paymentService.authorize(userId = 2L, cartId = 100L)
 
         // then: 다른 유저이므로 정상 처리
@@ -79,12 +79,12 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `이전 결제가 SUCCESS면 동일 userId + cartId로 새 결제가 가능하다`() = runBlocking {
         // given: 첫 결제 성공
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
         val first = paymentService.authorize(userId = 1L, cartId = 100L)
         assertIs<AuthorizationResult.Approved>(first)
 
         // when: 같은 유저+장바구니로 새 결제
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-2"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-2"))
         val second = paymentService.authorize(userId = 1L, cartId = 100L)
 
         // then: 이전 건은 SUCCESS(터미널)이므로 새 결제 허용
@@ -101,15 +101,15 @@ class PaymentAuthorizationTest : IntegrationTest() {
 
     @Test
     fun `PG 승인 API 호출 시점에 활성 트랜잭션이 없어야 한다`() = runBlocking {
-        // given: FakePgClient가 호출 시점의 TX 상태를 기록
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
+        // given: FakePaymentGatewayPort가 호출 시점의 TX 상태를 기록
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
 
         // when
         paymentService.authorize(userId = 1L, cartId = 100L)
 
         // then: PG 호출 시점에 활성 TX가 없어야 함
         assertTrue(
-            !fakePgClient.wasTransactionActiveDuringLastCall,
+            !fakePaymentGatewayPort.wasTransactionActiveDuringLastCall,
             "PG 호출 시점에 DB 트랜잭션이 활성 상태면 커넥션 풀 고갈 위험",
         )
     }
@@ -121,7 +121,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `PG 승인 성공 시 상태가 SUCCESS로 변경된다`() = runBlocking {
         // given
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
 
         // when
         val result = paymentService.authorize(userId = 1L, cartId = 100L)
@@ -135,7 +135,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `PG 승인 실패 시 상태가 FAILED로 변경된다`() = runBlocking {
         // given
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Failed("잔액 부족"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Failed("잔액 부족"))
 
         // when
         val result = paymentService.authorize(userId = 1L, cartId = 100L)
@@ -149,7 +149,7 @@ class PaymentAuthorizationTest : IntegrationTest() {
     @Test
     fun `PG 타임아웃 시 PENDING을 유지하고 PendingRetry를 반환한다`() = runBlocking {
         // given
-        fakePgClient.setDefaultApprovalResult(PgApprovalResult.Timeout("3초 초과"))
+        fakePaymentGatewayPort.setDefaultApprovalResult(PgApprovalResult.Timeout("3초 초과"))
 
         // when
         val result = paymentService.authorize(userId = 1L, cartId = 100L)

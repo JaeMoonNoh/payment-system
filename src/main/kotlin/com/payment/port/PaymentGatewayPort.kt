@@ -23,8 +23,8 @@ sealed class PgCancelResult {
     data class Error(val reason: String) : PgCancelResult()
 }
 
-// 💡 인터페이스는 오직 1개만 존재해야 합니다!
-interface PgClient {
+// 💡 다중 PG사 및 인프라 격리를 위한 도메인 포트
+interface PaymentGatewayPort {
     // 기능 A: 결제 승인 요청
     suspend fun requestApproval(orderId: String): PgApprovalResult
 

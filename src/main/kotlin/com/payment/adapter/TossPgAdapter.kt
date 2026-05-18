@@ -16,13 +16,12 @@ import java.util.*
 
 @Component
 @Profile("prod", "dev")
-class RealPgClient(
+class TossPgAdapter(
     builder: RestClient.Builder,
     @Value("\${pg.api.key}") private val apiKey: String,
-    // 💡 핵심 해결책: 어노테이션 대신 레지스트리를 주입받아 명시적으로 코루틴을 감쌉니다!
     retryRegistry: RetryRegistry,
     circuitBreakerRegistry: CircuitBreakerRegistry
-) : PgClient {
+) : PaymentGatewayPort {
 
     private val restClient: RestClient = builder.build()
     private val log = LoggerFactory.getLogger(javaClass)
@@ -33,7 +32,6 @@ class RealPgClient(
 
     override suspend fun requestApproval(orderId: String): PgApprovalResult {
         return try {
-            // 💡 코루틴 전용 확장 함수(executeSuspendFunction)를 사용하여 안전하게 재시도 및 서킷 브레이커를 적용합니다.
             retry.executeSuspendFunction {
                 circuitBreaker.executeSuspendFunction {
                     val response = restClient.post()

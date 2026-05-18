@@ -2,7 +2,7 @@ package com.payment.support
 
 import com.payment.port.PgApprovalResult
 import com.payment.port.PgCancelResult // 💡 취소 결과 임포트
-import com.payment.port.PgClient
+import com.payment.port.PaymentGatewayPort
 import com.payment.port.PgQueryResult
 import kotlinx.coroutines.delay
 import org.springframework.context.annotation.Primary
@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Component
 @Primary
-class FakePgClient : PgClient {
+class FakePaymentGatewayPort : PaymentGatewayPort {
 
     var wasTransactionActiveDuringLastCall = false
 

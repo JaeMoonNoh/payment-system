@@ -17,10 +17,10 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 @SpringBootTest
 @AutoConfigureMockRestServiceServer
 @ActiveProfiles("dev")
-class RealPgClientResilienceTest {
+class TossPgAdapterResilienceTest {
 
     @Autowired
-    lateinit var realPgClient: RealPgClient
+    lateinit var tossPgAdapter: TossPgAdapter
 
     @Autowired
     lateinit var mockServer: MockRestServiceServer
@@ -34,7 +34,7 @@ class RealPgClientResilienceTest {
         ).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
 
         // when
-        val result = realPgClient.requestApproval("test-retry-order-123")
+        val result = tossPgAdapter.requestApproval("test-retry-order-123")
 
         // then
         assertThat(result).isInstanceOf(PgApprovalResult.Timeout::class.java)

@@ -1,6 +1,6 @@
 package com.payment.domain
 
-import com.payment.port.PgClient
+import com.payment.port.PaymentGatewayPort
 import com.payment.port.PgQueryResult
 import kotlinx.coroutines.*
 import org.springframework.stereotype.Component
@@ -15,7 +15,7 @@ import com.payment.config.WorkerProperties
 @Component
 class ReconciliationWorker(
     private val processor: ReconciliationProcessor,
-    private val pgClient: PgClient,
+    private val paymentGateway: PaymentGatewayPort,
     private val workerProperties: WorkerProperties
 ) : org.springframework.context.SmartLifecycle {
 
@@ -85,7 +85,7 @@ class ReconciliationWorker(
         val apiResults = zombies.map { tx ->
             async {
                 val result = try {
-                    pgClient.checkStatus(tx.orderId)
+                    paymentGateway.checkStatus(tx.orderId)
                 } catch (e: Exception) {
                     PgQueryResult.Error("PG 통신 에러: ${e.message}")
                 }

@@ -1,7 +1,7 @@
 package com.payment.domain
 
 import com.payment.port.PgCancelResult
-import com.payment.support.FakePgClient
+import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
@@ -25,12 +25,12 @@ class CancellationWorkerTest : IntegrationTest() {
     lateinit var paymentRepository: PaymentRepository
 
     @Autowired
-    lateinit var fakePgClient: FakePgClient
+    lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
 
     @BeforeEach
     fun setUp() {
         paymentRepository.deleteAll()
-        fakePgClient.reset()
+        fakePaymentGatewayPort.reset()
     }
 
     @Test
@@ -46,7 +46,7 @@ class CancellationWorkerTest : IntegrationTest() {
         paymentRepository.save(cancelTargetTx)
 
         // PG사가 정상적으로 취소 성공 응답을 줌
-        fakePgClient.setDefaultCancelResult(PgCancelResult.Success("cancel-ok-123"))
+        fakePaymentGatewayPort.setDefaultCancelResult(PgCancelResult.Success("cancel-ok-123"))
 
         // when: 망취소 워커 실행
         cancellationWorker.processCancellations()
@@ -69,7 +69,7 @@ class CancellationWorkerTest : IntegrationTest() {
         paymentRepository.save(cancelTargetTx)
 
         // PG사 네트워크 오류 발생
-        fakePgClient.setDefaultCancelResult(PgCancelResult.Error("Network Timeout"))
+        fakePaymentGatewayPort.setDefaultCancelResult(PgCancelResult.Error("Network Timeout"))
 
         // when
         cancellationWorker.processCancellations()

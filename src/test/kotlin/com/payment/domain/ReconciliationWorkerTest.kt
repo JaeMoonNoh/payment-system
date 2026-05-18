@@ -1,7 +1,7 @@
 package com.payment.domain
 
 import com.payment.port.PgQueryResult
-import com.payment.support.FakePgClient
+import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.IntegrationTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
@@ -21,12 +21,12 @@ class ReconciliationWorkerTest : IntegrationTest() {
     lateinit var paymentRepository: PaymentRepository
 
     @Autowired
-    lateinit var fakePgClient: FakePgClient
+    lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
 
     @BeforeEach
     fun setUp() {
         paymentRepository.deleteAll()
-        fakePgClient.reset()
+        fakePaymentGatewayPort.reset()
     }
 
     @Test
@@ -41,7 +41,7 @@ class ReconciliationWorkerTest : IntegrationTest() {
         )
         paymentRepository.save(zombieTx)
 
-        fakePgClient.setDefaultQueryResult(PgQueryResult.Success("pg-tx-123"))
+        fakePaymentGatewayPort.setDefaultQueryResult(PgQueryResult.Success("pg-tx-123"))
 
         // when
         reconciliationWorker.healZombies()
@@ -63,7 +63,7 @@ class ReconciliationWorkerTest : IntegrationTest() {
         )
         paymentRepository.save(zombieTx)
 
-        fakePgClient.setDefaultQueryResult(PgQueryResult.NotFound)
+        fakePaymentGatewayPort.setDefaultQueryResult(PgQueryResult.NotFound)
 
         // when
         reconciliationWorker.healZombies()

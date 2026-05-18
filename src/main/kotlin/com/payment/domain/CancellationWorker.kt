@@ -1,7 +1,7 @@
 package com.payment.domain
 
 import com.payment.port.PgCancelResult
-import com.payment.port.PgClient
+import com.payment.port.PaymentGatewayPort
 import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
 import org.springframework.context.SmartLifecycle
@@ -19,7 +19,7 @@ import com.payment.config.WorkerProperties
 @Component
 class CancellationWorker(
     private val processor: CancellationProcessor,
-    private val pgClient: PgClient,
+    private val paymentGateway: PaymentGatewayPort,
     private val workerProperties: WorkerProperties
 ) : SmartLifecycle {
 
@@ -108,7 +108,7 @@ class CancellationWorker(
         val apiResults = targets.map { tx ->
             async {
                 val result = try {
-                    pgClient.cancelPayment(tx.orderId)
+                    paymentGateway.cancelPayment(tx.orderId)
                 } catch (e: Exception) {
                     PgCancelResult.Error("네트워크 타임아웃/에러: ${e.message}")
                 }

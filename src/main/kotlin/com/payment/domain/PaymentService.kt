@@ -1,7 +1,7 @@
 package com.payment.domain
 
 import com.payment.port.PgApprovalResult
-import com.payment.port.PgClient
+import com.payment.port.PaymentGatewayPort
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -14,7 +14,7 @@ class PaymentService(
     private val transactionCreator: PaymentTransactionCreator,
     private val resultApplier: PaymentResultApplier,
     private val paymentRepository: PaymentRepository,
-    private val pgClient: PgClient,
+    private val paymentGateway: PaymentGatewayPort,
 ) {
     // 💡 Controller부터 여기로 이어질 suspend 함수 (코루틴)
     suspend fun authorize(userId: Long, cartId: Long): AuthorizationResult {
@@ -24,7 +24,7 @@ class PaymentService(
             ?: return findActiveConflict(userId, cartId)
 
         // ── No TX Area: PG사 승인 API 호출 (suspend로 스레드 논블로킹) ──
-        val pgResult = pgClient.requestApproval(transaction.orderId)
+        val pgResult = paymentGateway.requestApproval(transaction.orderId)
 
         // ── TX 2: PG 응답에 따른 상태 반영 ──
         return resultApplier.apply(transaction.orderId, pgResult)
