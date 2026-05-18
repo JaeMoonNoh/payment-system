@@ -59,3 +59,7 @@ resilience4j:
         failure-rate-threshold: 50 # 50% 이상 실패하면 서킷 차단 (Open)
         wait-duration-in-open-state: 30000ms # 차단 후 30초가 지나면 다시 통신 시도 (Half-Open)
         permitted-number-of-calls-in-half-open-state: 3 # 30초 뒤 3번만 찔러보고 정상이면 완전 복구 (Closed)
+payment:
+  worker:
+    batch-size: 100
+    polling-delay-ms: 10000

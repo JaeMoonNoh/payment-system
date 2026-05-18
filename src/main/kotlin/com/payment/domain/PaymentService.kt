@@ -7,69 +7,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
-@Service
-class PaymentTransactionCreator(
-    private val paymentRepository: PaymentRepository,
-) {
-    @Transactional
-    fun createPending(userId: Long, cartId: Long): PaymentTransaction? {
-        val activeOrder = paymentRepository.findActiveByUserIdAndCartId(userId, cartId)
-        if (activeOrder != null) return null
 
-        return try {
-            val transaction = PaymentTransaction(
-                orderId = UUID.randomUUID().toString(),
-                userId = userId,
-                cartId = cartId,
-            )
-            paymentRepository.save(transaction)
-        } catch (e: DataIntegrityViolationException) {
-            null // TOCTOU 방어: 유니크 인덱스 충돌 시 500이 아닌 Conflict 처리를 위해 null 반환
-        }
-    }
-}
-
-@Service
-class PaymentResultApplier(
-    private val paymentRepository: PaymentRepository,
-) {
-    @Transactional
-    fun apply(orderId: String, pgResult: PgApprovalResult): AuthorizationResult {
-        val newStatus = when (pgResult) {
-            is PgApprovalResult.Success -> PaymentStatus.SUCCESS
-            is PgApprovalResult.Failed -> PaymentStatus.FAILED
-            is PgApprovalResult.Timeout -> return AuthorizationResult.PendingRetry(orderId)
-        }
-
-        // 레이스 컨디션 방어 업데이트
-        val rowsAffected = paymentRepository.updateStatusWithCondition(
-            orderId = orderId,
-            expectedStatus = PaymentStatus.PENDING,
-            newStatus = newStatus,
-        )
-
-        if (rowsAffected == 0) {
-            return handleWebhookRace(orderId)
-        }
-
-        return when (newStatus) {
-            PaymentStatus.SUCCESS -> AuthorizationResult.Approved(orderId)
-            PaymentStatus.FAILED -> AuthorizationResult.Declined(orderId, (pgResult as PgApprovalResult.Failed).reason)
-            else -> error("예상치 못한 상태: $newStatus")
-        }
-    }
-
-    private fun handleWebhookRace(orderId: String): AuthorizationResult {
-        val current = paymentRepository.findById(orderId).orElse(null)
-            ?: error("결제 건이 존재하지 않음: $orderId")
-
-        return when (current.status) {
-            PaymentStatus.SUCCESS -> AuthorizationResult.Approved(orderId)
-            PaymentStatus.FAILED -> AuthorizationResult.Declined(orderId, "웹훅에 의해 실패 처리됨")
-            else -> error("웹훅 Race 후 예상치 못한 상태: ${current.status}")
-        }
-    }
-}
 
 @Service
 class PaymentService(

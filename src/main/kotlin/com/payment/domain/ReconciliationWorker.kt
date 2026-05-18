@@ -8,41 +8,15 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.scheduling.annotation.Scheduled
 
-@Service
-class ReconciliationProcessor(
-    private val paymentRepository: PaymentRepository
-) {
-    @Transactional
-    fun claimZombies(limit: Int): List<PaymentTransaction> {
-        val zombies = paymentRepository.findZombiesAndLock(limit)
-        zombies.forEach {
-            it.transitTo(PaymentStatus.PROCESSING)
-        }
-        return zombies
-    }
 
-    @Transactional
-    fun processGatheredResults(results: List<Pair<String, PgQueryResult>>) {
-        if (results.isEmpty()) return
 
-        // 단일 트랜잭션 내에서 처리하므로 커넥션 풀을 1번만, 짧게 점유합니다!
-        for ((orderId, result) in results) {
-            val tx = paymentRepository.findById(orderId).orElse(null) ?: continue
-
-            when (result) {
-                is PgQueryResult.Success -> tx.transitTo(PaymentStatus.SUCCESS)
-                is PgQueryResult.Failed -> tx.transitTo(PaymentStatus.FAILED)
-                is PgQueryResult.NotFound -> tx.recordFake404()
-                is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.markAsFailedByWorker() 
-            }
-        }
-    }
-}
+import com.payment.config.WorkerProperties
 
 @Component
 class ReconciliationWorker(
     private val processor: ReconciliationProcessor,
-    private val pgClient: PgClient
+    private val pgClient: PgClient,
+    private val workerProperties: WorkerProperties
 ) : org.springframework.context.SmartLifecycle {
 
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
@@ -68,7 +42,7 @@ class ReconciliationWorker(
                         healZombies()
                         log.info("⏹️ 치유 워커 배치 실행 종료")
                     }
-                    kotlinx.coroutines.delay(10000)
+                    kotlinx.coroutines.delay(workerProperties.pollingDelayMs)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     log.info("ReconciliationWorker 코루틴 정상 취소됨")
                     break
@@ -103,7 +77,7 @@ class ReconciliationWorker(
     override fun getPhase(): Int = Integer.MAX_VALUE
 
     suspend fun healZombies() = coroutineScope {
-        val zombies = processor.claimZombies(100) // 한 번에 최대 100건만 가져옴
+        val zombies = processor.claimZombies(workerProperties.batchSize)
 
         if (zombies.isEmpty()) return@coroutineScope
 

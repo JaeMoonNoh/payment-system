@@ -10,37 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 트랜잭션(TX) 경계를 관리하는 망취소 전용 프로세서 (변경 없음)
- */
-@Service
-class CancellationProcessor(
-    private val paymentRepository: PaymentRepository
-) {
-    // [TX 5] 취소 대상 데이터 선점 (DB 커넥션 즉시 반납)
-    @Transactional
-    fun claimCancellations(limit: Int): List<PaymentTransaction> {
-        return paymentRepository.findCancellationsAndLock(limit)
-    }
-
-    // [TX 6] 외부 통신(취소) 결과를 DB에 최종 동기화
-    @Transactional
-    fun processGatheredResults(results: List<Pair<String, PgCancelResult>>) {
-        // 1. 성공한 건들: 복잡한 로직이 필요 없으므로 Bulk Update로 성능 극대화
-        val successIds = results.filter { it.second is PgCancelResult.Success }.map { it.first }
-        if (successIds.isNotEmpty()) {
-            paymentRepository.updateStatusBulk(successIds, PaymentStatus.CANCELED) // 기존 성공 상태값에 맞게 수정
-        }
-
-        // 2. 실패한 건들: 카운터 증가 등 엔티티 내부의 도메인 로직이 필요하므로 직접 호출
-        val failedResults = results.filter { it.second !is PgCancelResult.Success }
-        for ((orderId, _) in failedResults) {
-            val tx = paymentRepository.findById(orderId).orElse(null) ?: continue
-            // 💡 여기서 드디어 테스트가 기대하는 '카운터 증가 후 CANCEL_PENDING 유지' 로직이 실행됩니다!
-            tx.markAsCancelFailed() 
-        }
-    }
-}
+import com.payment.config.WorkerProperties
 
 /**
  * 비즈니스 흐름과 외부 통신(No TX Area)을 오케스트레이션하는 망취소 워커
@@ -49,7 +19,8 @@ class CancellationProcessor(
 @Component
 class CancellationWorker(
     private val processor: CancellationProcessor,
-    private val pgClient: PgClient
+    private val pgClient: PgClient,
+    private val workerProperties: WorkerProperties
 ) : SmartLifecycle {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -82,7 +53,7 @@ class CancellationWorker(
                         processCancellations()
                         log.info("⏹️ 망취소 워커 배치 실행 종료")
                     }
-                    delay(10000) // 기존 @Scheduled(fixedDelay = 10000)를 대체하는 10초 대기
+                    delay(workerProperties.pollingDelayMs)
                 } catch (e: CancellationException) {
                     log.info("CancellationWorker 코루틴 정상 취소됨")
                     break
@@ -130,7 +101,7 @@ class CancellationWorker(
     // 기존 비즈니스 로직 (완벽하게 그대로 유지!)
     // =====================================================================
     suspend fun processCancellations() = coroutineScope {
-        val targets = processor.claimCancellations(100)
+        val targets = processor.claimCancellations(workerProperties.batchSize)
         if (targets.isEmpty()) return@coroutineScope
 
         // 1. [Scatter] PG사 API 호출만 async로 병렬 처리 (DB 커넥션 사용 X)
