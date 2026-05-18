@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.payment.domain.AuthorizationResult
 import com.payment.domain.PaymentService
+import com.payment.domain.WebhookStatusSynchronizer
 import com.payment.util.WebhookSignatureValidator
 import kotlinx.coroutines.slf4j.MDCContext // 💡 필수 임포트
 import kotlinx.coroutines.withContext      // 💡 필수 임포트
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1/payments")
 class PaymentController(
     private val paymentService: PaymentService,
+    private val webhookSynchronizer: WebhookStatusSynchronizer,
     private val signatureValidator: WebhookSignatureValidator,
     private val objectMapper: ObjectMapper
 ) {
@@ -71,7 +73,7 @@ class PaymentController(
         }
 
         try {
-            paymentService.syncWebhookStatus(webhookData.orderId, webhookData.status)
+            webhookSynchronizer.sync(webhookData.orderId, webhookData.status)
             log.info("✅ 웹훅 데이터 동기화 완료: orderId=${webhookData.orderId}")
             ResponseEntity.ok().build()
         } catch (e: Exception) {

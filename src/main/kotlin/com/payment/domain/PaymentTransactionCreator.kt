@@ -10,10 +10,16 @@ import java.util.UUID
 class PaymentTransactionCreator(
     private val paymentRepository: PaymentRepositoryPort,
 ) {
+    /**
+     * PENDING 트랜잭션 생성을 시도합니다.
+     * 이미 활성 건이 있으면 그 orderId를 포함한 AlreadyExists를 반환합니다.
+     */
     @Transactional
-    fun createPending(userId: Long, cartId: Long): PaymentTransaction? {
+    fun createPending(userId: Long, cartId: Long): CreatePendingResult {
         val activeOrder = paymentRepository.findActiveByUserIdAndCartId(userId, cartId)
-        if (activeOrder != null) return null
+        if (activeOrder != null) {
+            return CreatePendingResult.AlreadyExists(activeOrder.orderId)
+        }
 
         return try {
             val transaction = PaymentTransaction(
@@ -21,9 +27,11 @@ class PaymentTransactionCreator(
                 userId = userId,
                 cartId = cartId,
             )
-            paymentRepository.save(transaction)
+            val saved = paymentRepository.save(transaction)
+            CreatePendingResult.Created(saved)
         } catch (e: DataIntegrityViolationException) {
-            null // TOCTOU 방어: 유니크 인덱스 충돌 시 500이 아닌 Conflict 처리를 위해 null 반환
+            // TOCTOU 방어: 유니크 인덱스 충돌 시 Conflict 처리
+            CreatePendingResult.AlreadyExists("unknown")
         }
     }
 }

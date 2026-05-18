@@ -1,37 +1,32 @@
 package com.payment.domain
 
-import com.payment.port.PaymentRepositoryPort
+import com.payment.config.WorkerProperties
 import com.payment.port.PgCancelResult
 import com.payment.support.FakePaymentGatewayPort
-import com.payment.support.IntegrationTest
+import com.payment.support.FakePaymentRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 
 /**
- * Phase 4: 망취소 재시도 워커(Cancellation Worker) TDD 검증
+ * Phase 4: 망취소 재시도 워커(Cancellation Worker) 순수 단위 테스트
  */
-class CancellationWorkerTest : IntegrationTest() {
+class CancellationWorkerUnitTest {
 
-    // 💡 아직 CancellationWorker를 안 만들었으니 빨간 줄이 뜨는 게 정상입니다!
-    @Autowired
-    lateinit var cancellationWorker: CancellationWorker
-
-    @Autowired
-    lateinit var paymentRepository: PaymentRepositoryPort
-
-    @Autowired
-    lateinit var fakePaymentGatewayPort: FakePaymentGatewayPort
+    private lateinit var cancellationWorker: CancellationWorker
+    private lateinit var fakeRepository: FakePaymentRepository
+    private lateinit var fakeGateway: FakePaymentGatewayPort
 
     @BeforeEach
     fun setUp() {
-        paymentRepository.deleteAll()
-        fakePaymentGatewayPort.reset()
+        fakeRepository = FakePaymentRepository()
+        fakeGateway = FakePaymentGatewayPort()
+        
+        val processor = CancellationProcessor(fakeRepository)
+        val properties = WorkerProperties(batchSize = 100, pollingDelayMs = 10000)
+        cancellationWorker = CancellationWorker(processor, fakeGateway, properties)
     }
 
     @Test
@@ -42,18 +37,19 @@ class CancellationWorkerTest : IntegrationTest() {
             userId = 1L,
             cartId = 100L,
             status = PaymentStatus.CANCEL_PENDING,
-            createdAt = LocalDateTime.now().minusMinutes(5)
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
         )
-        paymentRepository.save(cancelTargetTx)
+        fakeRepository.save(cancelTargetTx)
 
         // PG사가 정상적으로 취소 성공 응답을 줌
-        fakePaymentGatewayPort.setDefaultCancelResult(PgCancelResult.Success("cancel-ok-123"))
+        fakeGateway.setDefaultCancelResult(PgCancelResult.Success("cancel-ok-123"))
 
         // when: 망취소 워커 실행
         cancellationWorker.processCancellations()
 
         // then: 도메인 상태가 CANCELED(취소 완료)로 변경되어야 함
-        val resultTx = paymentRepository.findById("cancel-1")!!
+        val resultTx = fakeRepository.findById("cancel-1")!!
         assertEquals(PaymentStatus.CANCELED, resultTx.status)
     }
 
@@ -65,18 +61,19 @@ class CancellationWorkerTest : IntegrationTest() {
             userId = 1L,
             cartId = 100L,
             status = PaymentStatus.CANCEL_PENDING,
-            createdAt = LocalDateTime.now().minusMinutes(5)
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
         )
-        paymentRepository.save(cancelTargetTx)
+        fakeRepository.save(cancelTargetTx)
 
         // PG사 네트워크 오류 발생
-        fakePaymentGatewayPort.setDefaultCancelResult(PgCancelResult.Error("Network Timeout"))
+        fakeGateway.setDefaultCancelResult(PgCancelResult.Error("Network Timeout"))
 
         // when
         cancellationWorker.processCancellations()
 
         // then: 상태는 유지, 카운터만 증가
-        val resultTx = paymentRepository.findById("cancel-2")!!
+        val resultTx = fakeRepository.findById("cancel-2")!!
         assertEquals(PaymentStatus.CANCEL_PENDING, resultTx.status)
         assertEquals(1, resultTx.cancelRetryCount)
     }

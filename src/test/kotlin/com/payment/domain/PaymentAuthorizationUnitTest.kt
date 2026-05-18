@@ -24,15 +24,17 @@ class PaymentAuthorizationUnitTest {
     private lateinit var fakeRepository: FakePaymentRepository
     private lateinit var fakeGateway: FakePaymentGatewayPort
     private lateinit var paymentService: PaymentService
+    private lateinit var transactionCreator: PaymentTransactionCreator
+    private lateinit var resultApplier: PaymentResultApplier
 
     @BeforeEach
     fun setUp() {
         fakeRepository = FakePaymentRepository()
         fakeGateway = FakePaymentGatewayPort()
 
-        val creator = PaymentTransactionCreator(fakeRepository)
-        val applier = PaymentResultApplier(fakeRepository)
-        paymentService = PaymentService(creator, applier, fakeRepository, fakeGateway)
+        transactionCreator = PaymentTransactionCreator(fakeRepository)
+        resultApplier = PaymentResultApplier(fakeRepository)
+        paymentService = PaymentService(transactionCreator, resultApplier, fakeGateway)
     }
 
     // ══════════════════════════════════════════
@@ -138,9 +140,8 @@ class PaymentAuthorizationUnitTest {
     @Test
     fun `웹훅이 먼저 SUCCESS를 반영한 경우에도 결제 성공 응답을 반환한다`() = runBlocking {
         // given
-        val creator = PaymentTransactionCreator(fakeRepository)
-        val applier = PaymentResultApplier(fakeRepository)
-        val pendingTx = creator.createPending(userId = 1L, cartId = 100L)!!
+        val pendingResult = transactionCreator.createPending(userId = 1L, cartId = 100L)
+        val pendingTx = (pendingResult as CreatePendingResult.Created).transaction
 
         // 웹훅이 먼저 SUCCESS로 변경
         fakeRepository.updateStatusWithCondition(
@@ -150,7 +151,7 @@ class PaymentAuthorizationUnitTest {
         )
 
         // when
-        val result = applier.apply(pendingTx.orderId, PgApprovalResult.Success("pg-tx-1"))
+        val result = resultApplier.apply(pendingTx.orderId, PgApprovalResult.Success("pg-tx-1"))
 
         // then
         assertIs<AuthorizationResult.Approved>(result)
@@ -159,9 +160,8 @@ class PaymentAuthorizationUnitTest {
     @Test
     fun `웹훅이 먼저 FAILED를 반영한 경우 결제 실패 응답을 반환한다`() = runBlocking {
         // given
-        val creator = PaymentTransactionCreator(fakeRepository)
-        val applier = PaymentResultApplier(fakeRepository)
-        val pendingTx = creator.createPending(userId = 1L, cartId = 100L)!!
+        val pendingResult = transactionCreator.createPending(userId = 1L, cartId = 100L)
+        val pendingTx = (pendingResult as CreatePendingResult.Created).transaction
 
         // 웹훅이 FAILED로 먼저 변경
         fakeRepository.updateStatusWithCondition(
@@ -171,7 +171,7 @@ class PaymentAuthorizationUnitTest {
         )
 
         // when
-        val result = applier.apply(pendingTx.orderId, PgApprovalResult.Success("pg-tx-1"))
+        val result = resultApplier.apply(pendingTx.orderId, PgApprovalResult.Success("pg-tx-1"))
 
         // then
         assertIs<AuthorizationResult.Declined>(result)
