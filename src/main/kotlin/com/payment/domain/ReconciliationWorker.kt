@@ -28,6 +28,11 @@ class ReconciliationWorker(
     private var activeJob: kotlinx.coroutines.Job? = null
 
     override fun start() {
+        if (!workerProperties.enabled) {
+            log.info("ReconciliationWorker 자동 실행 비활성화")
+            return
+        }
+
         log.info("🚀 ReconciliationWorker 가동 시작")
         isRunning = true
         isShuttingDown.set(false)
@@ -73,6 +78,8 @@ class ReconciliationWorker(
     }
 
     override fun isRunning(): Boolean = isRunning
+
+    override fun isAutoStartup(): Boolean = workerProperties.enabled
 
     override fun getPhase(): Int = Integer.MAX_VALUE
 

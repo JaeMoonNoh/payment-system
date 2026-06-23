@@ -1,22 +1,26 @@
 package com.payment.adapter
 
 import com.payment.port.PgApprovalResult
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.github.resilience4j.retry.RetryRegistry
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.client.AutoConfigureMockRestServiceServer
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.autoconfigure.web.client.RestClientTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpStatus
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.client.ExpectedCount
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 
-@SpringBootTest
-@AutoConfigureMockRestServiceServer
+@RestClientTest(TossPgAdapter::class)
 @ActiveProfiles("dev")
+@TestPropertySource(properties = ["pg.api.key=test-api-key"])
 class TossPgAdapterResilienceTest {
 
     @Autowired
@@ -43,5 +47,14 @@ class TossPgAdapterResilienceTest {
         assertThat(timeoutResult.reason).contains("PG 통신 실패 (Fallback 동작)")
 
         mockServer.verify()
+    }
+
+    @TestConfiguration
+    class ResilienceTestConfig {
+        @Bean
+        fun retryRegistry(): RetryRegistry = RetryRegistry.ofDefaults()
+
+        @Bean
+        fun circuitBreakerRegistry(): CircuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
     }
 }

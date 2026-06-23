@@ -15,17 +15,18 @@
 
 목표: 리팩토링 전후에 코드가 실제로 좋아졌는지 확인할 수 있는 기준선을 먼저 만든다.
 
-- [ ] `./gradlew test --rerun-tasks`가 로컬에서 안정적으로 실행되도록 테스트 환경을 정리한다.
-- [ ] `PaymentCoreApplicationTests`의 Testcontainers 의존성을 명확히 한다.
+- [x] `./gradlew test --rerun-tasks`가 로컬에서 안정적으로 실행되도록 테스트 환경을 정리한다.
+- [x] `PaymentCoreApplicationTests`의 Testcontainers 의존성을 명확히 한다.
   - Docker가 필요한 통합 테스트와 순수 단위 테스트를 분리한다.
   - Docker가 없을 때 실패 메시지가 명확하도록 조건부 실행 또는 태깅을 검토한다.
-- [ ] `TossPgAdapterResilienceTest`, `MDCFilterTest`가 로컬 PostgreSQL `localhost:5432`에 붙지 않도록 테스트 프로필을 정리한다.
+- [x] `TossPgAdapterResilienceTest`, `MDCFilterTest`가 로컬 PostgreSQL `localhost:5432`에 붙지 않도록 테스트 프로필을 정리한다.
   - `@ActiveProfiles("test")`
   - Flyway 비활성화 또는 Testcontainers datasource 강제 주입
   - 필요 시 web slice test로 축소
-- [ ] 단위 테스트와 통합 테스트 실행 명령을 README에 분리해서 적는다.
+- [x] 테스트 프로필에서 워커 자동 실행을 비활성화해 테스트 context가 배치 루프를 시작하지 않도록 한다.
+- [x] 단위 테스트와 통합 테스트 실행 명령을 README에 분리해서 적는다.
   - 예: `./gradlew test`
-  - 예: `./gradlew integrationTest` 또는 JUnit tag 기반 실행
+  - 현재 통합 테스트는 Testcontainers 기반이며 Docker가 없는 환경에서는 skip된다.
 
 완료 기준:
 

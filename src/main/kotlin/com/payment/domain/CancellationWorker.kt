@@ -37,6 +37,11 @@ class CancellationWorker(
      * 1. 시작: 기존 @Scheduled를 대체하며, 스프링 기동 시 루프를 시작합니다.
      */
     override fun start() {
+        if (!workerProperties.enabled) {
+            log.info("CancellationWorker 자동 실행 비활성화")
+            return
+        }
+
         log.info("🚀 CancellationWorker 가동 시작")
         isRunning = true
         isShuttingDown.set(false)
@@ -91,6 +96,8 @@ class CancellationWorker(
     }
 
     override fun isRunning(): Boolean = isRunning
+
+    override fun isAutoStartup(): Boolean = workerProperties.enabled
 
     /**
      * 3. [핵심] 종료 우선순위 지정: DB 커넥션 풀(HikariCP)보다 먼저 종료되도록 강제합니다.

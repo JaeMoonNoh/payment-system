@@ -3,10 +3,7 @@ package com.payment
 import com.payment.support.IntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.ApplicationContext
-import org.springframework.context.annotation.Bean
-import com.payment.support.FakePaymentGatewayPort
 
 class PaymentCoreApplicationTests : IntegrationTest() {
 
