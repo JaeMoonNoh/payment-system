@@ -52,6 +52,28 @@ class ReconciliationWorkerUnitTest {
     }
 
     @Test
+    fun `PG 단건 조회 호출 시점에는 활성 트랜잭션이 없어야 한다`() = runBlocking {
+        // given
+        val zombieTx = PaymentTransaction(
+            orderId = "tx-boundary-1",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PENDING,
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
+        )
+        fakeRepository.save(zombieTx)
+
+        fakeGateway.setDefaultQueryResult(PgQueryResult.Success("pg-tx-123"))
+
+        // when
+        reconciliationWorker.healZombies()
+
+        // then
+        assertEquals(false, fakeGateway.wasTransactionActiveDuringLastCall)
+    }
+
+    @Test
     fun `PG사 응답이 가짜 404일 경우 실패 처리하지 않고 pgQueryCount만 1 증가시킨다`() = runBlocking {
         // given: 여기도 시간을 5분 전으로 조작합니다!
         val zombieTx = PaymentTransaction(

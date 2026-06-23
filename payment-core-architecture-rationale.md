@@ -40,6 +40,7 @@ stateDiagram-v2
 3. **외부 PG사 승인 API 호출 [No TX Area]**
    - DB 커넥션이 없는 상태로 PG사 승인 API 호출. 
    - 타임아웃(3초) 발생 시 절대 재시도하지 않고 로직 종료 (이후 워커로 위임).
+   - 테스트에서 PG 승인 호출 시점에 활성 트랜잭션이 없음을 검증.
 4. **결과 수신 및 최종 상태 반영 [TX 2 시작]**
    - PG사 응답(SUCCESS/FAILED)에 따라 `UPDATE ... WHERE status = 'PENDING'`.
    - *(Hole 6 방어)* `rows_affected == 0`일 경우 현재 상태를 재조회하여 웹훅 선처리 여부 확인 후 응답 분기.
@@ -57,6 +58,7 @@ stateDiagram-v2
    - **[TX 3 종료]** 외부 통신 전 DB 락 전면 해제.
 3. **PG사 상태 동기화 [No TX Area]**
    - 코틀린 코루틴(Coroutines) 활용, 비동기 병렬로 PG사 단건 조회.
+   - 테스트에서 PG 단건 조회 호출 시점에 활성 트랜잭션이 없음을 검증.
 4. **결과 동기화 및 보상 트랜잭션 [TX 4 / TX 5 시작]**
    - *(Hole 3 방어)* PG 응답 404 시: `pg_query_count++` 후 `PENDING` 유지 (임계치 도달 시 수동 개입 처리).
    - PG 응답 SUCCESS/FAILED 시: `WHERE status = 'PROCESSING'` 조건으로만 해당 상태를 DB Update.
@@ -71,6 +73,7 @@ stateDiagram-v2
    - **[TX 6 종료]**
 2. **망취소 API 재시도 [No TX Area]**
    - 지수적 백오프(Exponential Backoff) 적용 PG사 취소 재호출.
+   - 테스트에서 PG 취소 호출 시점에 활성 트랜잭션이 없음을 검증.
 3. **최종 결과 처리 [TX 7 시작]**
    - 성공 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `CANCELED` Update.
    - 취소 API 실패 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `cancel_retry_count++`.

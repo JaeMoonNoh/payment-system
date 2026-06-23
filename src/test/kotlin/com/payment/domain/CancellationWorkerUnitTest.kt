@@ -56,6 +56,26 @@ class CancellationWorkerUnitTest {
     }
 
     @Test
+    fun `망취소 API 호출 시점에는 활성 트랜잭션이 없어야 한다`() = runBlocking {
+        // given
+        val cancelTargetTx = PaymentTransaction(
+            orderId = "cancel-boundary-1",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.CANCEL_PENDING,
+        )
+        fakeRepository.save(cancelTargetTx)
+
+        fakeGateway.setDefaultCancelResult(PgCancelResult.Success("cancel-ok-123"))
+
+        // when
+        cancellationWorker.processCancellations()
+
+        // then
+        assertEquals(false, fakeGateway.wasTransactionActiveDuringLastCall)
+    }
+
+    @Test
     fun `PG사 취소 요청이 실패(타임아웃 등)하면 카운터만 증가하고 다시 CANCEL_PENDING으로 돌아온다`() = runBlocking {
         // given
         val cancelTargetTx = PaymentTransaction(

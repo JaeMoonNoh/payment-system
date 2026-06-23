@@ -236,11 +236,11 @@
 
 작업:
 
-- [ ] `PaymentService.authorize`가 직접 `@Transactional`을 갖지 않는 구조를 유지한다.
-- [ ] `PaymentTransactionCreator.createPending`만 TX 1을 담당한다.
-- [ ] `PaymentResultApplier.apply`만 TX 2를 담당한다.
-- [ ] PG 호출 시점에 active transaction이 없는지 테스트한다.
-- [ ] 워커의 claim, external call, result apply 단계가 트랜잭션으로 분리되어 있는지 테스트한다.
+- [x] `PaymentService.authorize`가 직접 `@Transactional`을 갖지 않는 구조를 유지한다.
+- [x] `PaymentTransactionCreator.createPending`만 TX 1을 담당한다.
+- [x] `PaymentResultApplier.apply`만 TX 2를 담당한다.
+- [x] PG 호출 시점에 active transaction이 없는지 테스트한다.
+- [x] 워커의 claim, external call, result apply 단계가 트랜잭션으로 분리되어 있는지 테스트한다.
 
 완료 기준:
 

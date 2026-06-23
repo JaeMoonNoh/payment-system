@@ -169,6 +169,18 @@ class PaymentAuthorizationUnitTest {
         assertEquals(PaymentStatus.PENDING, saved.status)
     }
 
+    @Test
+    fun `PG 승인 API 호출 시점에는 활성 트랜잭션이 없어야 한다`() = runBlocking {
+        // given
+        fakeGateway.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-1"))
+
+        // when
+        paymentService.authorize(userId = 1L, cartId = 100L)
+
+        // then
+        assertEquals(false, fakeGateway.wasTransactionActiveDuringLastCall)
+    }
+
     // ══════════════════════════════════════════
     // 행위 1-3: 웹훅 레이스 컨디션 방어
     // ══════════════════════════════════════════
