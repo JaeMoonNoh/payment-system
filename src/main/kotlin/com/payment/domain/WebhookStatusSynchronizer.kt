@@ -13,15 +13,24 @@ class WebhookStatusSynchronizer(
     private val paymentRepository: PaymentRepositoryPort,
 ) {
     @Transactional
-    fun sync(orderId: String, newStatusString: String) {
-        val newStatus = resolveStatus(newStatusString) ?: return
+    fun sync(orderId: String, newStatusString: String): Boolean {
+        val newStatus = resolveStatus(newStatusString) ?: return false
 
-        // 멱등적 업데이트: PENDING일 때만 변경하여 이미 처리된 건을 덮어쓰지 않음
-        paymentRepository.updateStatusWithCondition(
+        val pendingRows = paymentRepository.updateStatusWithCondition(
             orderId = orderId,
             expectedStatus = PaymentStatus.PENDING,
             newStatus = newStatus
         )
+
+        if (pendingRows > 0) return true
+
+        paymentRepository.updateStatusWithCondition(
+            orderId = orderId,
+            expectedStatus = PaymentStatus.PROCESSING,
+            newStatus = newStatus
+        )
+
+        return true
     }
 
     /**

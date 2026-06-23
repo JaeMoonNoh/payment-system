@@ -211,13 +211,13 @@
 
 작업:
 
-- [ ] signature 비교를 constant-time 방식으로 바꾼다.
-- [ ] webhook timestamp 또는 nonce가 있다면 replay attack 방어를 추가한다.
-- [ ] 알 수 없는 webhook status를 조용히 무시할지, 경고 로그와 400을 반환할지 정책을 정한다.
-- [ ] 웹훅 상태 반영은 `PENDING` 외에 `PROCESSING`에도 허용할지 검토한다.
+- [x] signature 비교를 constant-time 방식으로 바꾼다.
+- [x] webhook timestamp 기반 replay attack 방어를 추가한다.
+- [x] 알 수 없는 webhook status는 경고 로그와 함께 400을 반환한다.
+- [x] 웹훅 상태 반영은 `PENDING` 외에 `PROCESSING`에도 허용한다.
   - PG 조회 워커가 선점한 직후 웹훅이 도착할 수 있다.
-- [ ] 웹훅 로그에 signature 원문을 남기지 않는다.
-- [ ] 웹훅 테스트를 추가한다.
+- [x] 웹훅 로그에 signature 원문을 남기지 않는다.
+- [x] 웹훅 테스트를 추가한다.
   - 정상 서명
   - 잘못된 서명
   - replay

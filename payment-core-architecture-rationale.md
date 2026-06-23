@@ -293,6 +293,15 @@ UPDATE rows_affected == 0
        └─ 그 외    → 예상치 못한 상태. 500 에러 및 알람 발생
 ```
 
+**웹훅 엔드포인트 보안 정책:**
+
+- `X-PG-Timestamp`와 raw body를 함께 HMAC-SHA256으로 서명한 값을 `X-PG-Signature`로 검증한다.
+- signature 비교는 constant-time 방식으로 수행하여 timing attack 가능성을 줄인다.
+- timestamp가 허용 범위를 벗어난 요청은 replay attack으로 보고 거절한다.
+- signature 원문은 로그에 남기지 않는다.
+- 웹훅 상태 반영은 `PENDING`과 `PROCESSING`에서만 허용한다. 워커가 선점한 직후 정상 웹훅이 도착할 수 있기 때문이다.
+- 알 수 없는 웹훅 status는 조용히 무시하지 않고 `400 Bad Request`로 거절한다.
+
 ---
 
 ## 🛠️ 비기능적 방어 및 인프라 안정성 전략 (System Resilience)

@@ -53,12 +53,13 @@ class PaymentController(
     @PostMapping("/webhook")
     suspend fun handleWebhook(
         @RequestHeader("X-PG-Signature") signature: String,
+        @RequestHeader("X-PG-Timestamp") timestamp: String,
         @RequestBody payload: String 
     ): ResponseEntity<Unit> = withContext(MDCContext()) { // 💡 웹훅 처리도 Trace-ID가 끊기지 않게 감쌉니다.
         
-        log.info("웹훅 수신됨 - 서명: $signature")
+        log.info("웹훅 수신됨")
 
-        if (!signatureValidator.isValid(payload, signature)) {
+        if (!signatureValidator.isValid(payload, signature, timestamp)) {
             log.warn("🚨 웹훅 서명 검증 실패")
             return@withContext ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         }
@@ -73,7 +74,11 @@ class PaymentController(
         }
 
         try {
-            webhookSynchronizer.sync(webhookData.orderId, webhookData.status)
+            val synced = webhookSynchronizer.sync(webhookData.orderId, webhookData.status)
+            if (!synced) {
+                log.warn("알 수 없는 웹훅 상태 수신: orderId=${webhookData.orderId}, status=${webhookData.status}")
+                return@withContext ResponseEntity.badRequest().build()
+            }
             log.info("✅ 웹훅 데이터 동기화 완료: orderId=${webhookData.orderId}")
             ResponseEntity.ok().build()
         } catch (e: Exception) {
