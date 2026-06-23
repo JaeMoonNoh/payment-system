@@ -282,13 +282,13 @@
 
 작업:
 
-- [ ] `payment-core-architecture-rationale.md`의 상태 다이어그램을 최종 코드와 맞춘다.
-- [ ] `payment-core-implementation-checklist-final.md`의 체크박스를 실제 구현 상태에 맞게 갱신한다.
-- [ ] `payment-core-code-refactoring.md`에서 완료된 항목과 남은 항목을 분리한다.
-- [ ] `refactoring-roadmap.md`와 이 문서의 역할을 구분한다.
+- [x] `payment-core-architecture-rationale.md`의 상태 다이어그램을 최종 코드와 맞춘다.
+- [x] `payment-core-implementation-checklist-final.md`의 체크박스를 실제 구현 상태에 맞게 갱신한다.
+- [x] `payment-core-code-refactoring.md`에서 완료된 항목과 남은 항목을 분리한다.
+- [x] `refactoring-roadmap.md`와 이 문서의 역할을 구분한다.
   - `refactoring-roadmap.md`: 큰 방향
   - `payment-core-refactoring-action-plan.md`: 실행 순서
-- [ ] README에 실행 방법, 테스트 방법, 필요한 인프라를 정리한다.
+- [x] README에 실행 방법, 테스트 방법, 필요한 인프라를 정리한다.
 
 완료 기준:
 
@@ -311,15 +311,15 @@
 
 ---
 
-## 첫 번째 PR 권장 범위
+## 초기 작업 범위 기록
 
-첫 PR은 너무 크게 잡지 않는다.
+개인 프로젝트 기준으로 커밋 단위를 너무 크게 잡지 않기 위해 초기에 분리했던 범위다.
 
-추천 범위:
+완료된 초기 범위:
 
 - 테스트 프로필 정리
 - active 상태 정의 확정
 - `PaymentStatus`, `PaymentRepositoryPort`, partial unique index 정렬
 - 중복 결제 테스트 보강
 
-이 범위를 먼저 끝내면 이후 PG 어댑터와 워커 리팩토링을 더 안전하게 진행할 수 있다.
+이 범위를 먼저 끝낸 뒤 PG 어댑터, 워커, 웹훅, 관측성 순서로 리팩토링을 확장했다.

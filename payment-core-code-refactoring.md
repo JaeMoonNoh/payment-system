@@ -4,6 +4,32 @@
 
 ---
 
+## 현재 구현 상태 (Phase 9 동기화)
+
+이 문서는 장기적인 코드 구조 개선 방향을 정리하는 문서입니다. 실제 실행 순서와 완료 이력은
+`payment-core-refactoring-action-plan.md`를 기준으로 관리합니다.
+
+### 완료된 항목
+
+- [x] Spring Bean은 역할별 파일로 분리했다.
+- [x] `PaymentGatewayPort`를 도입하고 Toss 구현을 adapter로 격리했다.
+- [x] JPA Entity와 순수 도메인 모델을 분리했다.
+- [x] `PaymentRepositoryPort`와 `JpaPaymentRepositoryAdapter`로 영속성 의존성을 역전했다.
+- [x] Fake Repository/Gateway/Alert Port 기반의 Classicist 단위 테스트를 구축했다.
+- [x] `PaymentService`는 결제 흐름 오케스트레이션에 집중하고, 생성/결과 반영/워커 처리 책임을 별도 컴포넌트로 분리했다.
+- [x] 워커 설정은 `WorkerProperties`로 외부화했다.
+- [x] 운영 알림은 `PaymentAlertPort`로 경계를 열고 로그 기반 어댑터를 기본 구현으로 두었다.
+
+### 남은 후속 개선
+
+- [ ] 실제 Slack/PagerDuty/알림톡 adapter 연결
+- [ ] 결제 완료/실패 후 포인트 적립, 알림톡 등 확정 요구사항이 생길 때 `PaymentEventPublisher` 계열 port 추가
+- [ ] 운영 admin API 또는 backoffice 조회 화면 추가
+- [ ] 실 PG sandbox 기반 E2E 테스트 추가
+- [ ] 하드코딩된 sample PG key를 운영 secret 관리 체계로 이전
+
+---
+
 ## 🏗️ 테마 1: 유연성과 확장성 (변경에 강한 설계)
 
 **1. 하드코딩 제거 및 설정 외부화 (Config & Environment)**

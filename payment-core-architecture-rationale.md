@@ -16,10 +16,12 @@ stateDiagram-v2
     PROCESSING --> FAILED : PG FAILED 또는 404 최종 확인 (기능 B, TX 4)
     PROCESSING --> CANCEL_PENDING : 망취소 API 실패 (기능 B, TX 4)
     PROCESSING --> MANUAL_INTERVENTION : retry_count >= 5 (Poison Pill)
-    CANCEL_PENDING --> CANCELED : 취소 성공 (기능 C, TX 6)
-    CANCEL_PENDING --> MANUAL_REFUND_REQUIRED : cancel_retry_count >= 5 (기능 C, TX 6)
+    CANCEL_PENDING --> CANCELED : 취소 성공 (기능 C, TX 7)
+    CANCEL_PENDING --> MANUAL_REFUND_REQUIRED : cancel_retry_count >= 5 (기능 C, TX 7)
     PENDING --> SUCCESS : 웹훅 선처리 (Webhook Race)
     PENDING --> FAILED : 웹훅 선처리 (Webhook Race)
+    PROCESSING --> SUCCESS : 웹훅 처리 (Worker Race)
+    PROCESSING --> FAILED : 웹훅 처리 (Worker Race)
 ```
 
 ---
@@ -77,7 +79,7 @@ stateDiagram-v2
 3. **최종 결과 처리 [TX 7 시작]**
    - 성공 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `CANCELED` Update.
    - 취소 API 실패 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `cancel_retry_count++`.
-   - 취소 API 누적 5회 실패 시 `MANUAL_REFUND_REQUIRED`로 격상 및 슬랙 알람 발송.
+   - 취소 API 누적 5회 실패 시 `MANUAL_REFUND_REQUIRED`로 격상 및 `PaymentAlertPort` 호출.
    - **[TX 7 종료]**
 
 ---
@@ -165,7 +167,7 @@ PG사 내부의 복제 지연(Replication Lag)이나 큐잉 지연으로 인해 
 
 **404 응답의 미확정 취급:** 404 응답을 즉각적인 실패로 간주하지 않고 `pg_query_count`를
 활용해 재시도 대상으로 편입. 5회 이상 반복 확인 후에도 404일 때만 `MANUAL_INTERVENTION`으로
-전환하여 슬랙 알람 발생.
+전환하여 `PaymentAlertPort`를 호출.
 
 **Toss 응답 매핑 정책:** PG 어댑터는 HTTP 200 응답을 무조건 성공으로 보지 않습니다.
 `status = DONE`일 때만 성공으로 매핑하고, `ABORTED`, `EXPIRED`, `CANCELED` 등 명시적 실패/취소
@@ -293,7 +295,7 @@ UPDATE rows_affected == 0
   └─ SELECT 현재 status 재조회
        ├─ SUCCESS  → 웹훅이 선처리. 결제 성공 응답 반환 ✅
        ├─ FAILED   → 웹훅이 FAILED 선처리 (PG 스펙 확인 필요). 결제 실패 응답 반환
-       └─ 그 외    → 예상치 못한 상태. 500 에러 및 알람 발생
+       └─ 그 외    → 예상치 못한 상태. 500 에러 및 알림 포트 호출
 ```
 
 **웹훅 엔드포인트 보안 정책:**
