@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 class CancellationWorkerUnitTest {
 
     private lateinit var cancellationWorker: CancellationWorker
+    private lateinit var processor: CancellationProcessor
     private lateinit var fakeRepository: FakePaymentRepository
     private lateinit var fakeGateway: FakePaymentGatewayPort
 
@@ -24,7 +25,7 @@ class CancellationWorkerUnitTest {
         fakeRepository = FakePaymentRepository()
         fakeGateway = FakePaymentGatewayPort()
         
-        val processor = CancellationProcessor(fakeRepository)
+        processor = CancellationProcessor(fakeRepository)
         val properties = WorkerProperties(batchSize = 100, pollingDelayMs = 10000)
         cancellationWorker = CancellationWorker(processor, fakeGateway, properties)
     }
@@ -77,5 +78,44 @@ class CancellationWorkerUnitTest {
         val resultTx = fakeRepository.findById("cancel-2")!!
         assertEquals(PaymentStatus.CANCEL_PENDING, resultTx.status)
         assertEquals(1, resultTx.cancelRetryCount)
+    }
+
+    @Test
+    fun `취소 처리 중 이미 수동 환불 상태가 된 건은 취소 성공 결과로 덮어쓰지 않는다`() {
+        // given
+        val tx = PaymentTransaction(
+            orderId = "cancel-race-1",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.MANUAL_REFUND_REQUIRED,
+        )
+        fakeRepository.save(tx)
+
+        // when
+        processor.processGatheredResults(listOf("cancel-race-1" to PgCancelResult.Success("late-cancel")))
+
+        // then
+        val result = fakeRepository.findById("cancel-race-1")!!
+        assertEquals(PaymentStatus.MANUAL_REFUND_REQUIRED, result.status)
+    }
+
+    @Test
+    fun `취소 처리 중 이미 CANCELED가 된 건은 실패 결과로 cancelRetryCount를 증가시키지 않는다`() {
+        // given
+        val tx = PaymentTransaction(
+            orderId = "cancel-race-2",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.CANCELED,
+        )
+        fakeRepository.save(tx)
+
+        // when
+        processor.processGatheredResults(listOf("cancel-race-2" to PgCancelResult.Error("late-error")))
+
+        // then
+        val result = fakeRepository.findById("cancel-race-2")!!
+        assertEquals(PaymentStatus.CANCELED, result.status)
+        assertEquals(0, result.cancelRetryCount)
     }
 }

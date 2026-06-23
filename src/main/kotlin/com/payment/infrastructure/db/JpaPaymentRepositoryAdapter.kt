@@ -25,6 +25,21 @@ class JpaPaymentRepositoryAdapter(
         return jpaRepository.saveAndFlush(entity).toDomain()
     }
 
+    override fun saveIfStatus(
+        transaction: PaymentTransaction,
+        expectedStatus: PaymentStatus,
+    ): Int {
+        return jpaRepository.updateMutableFieldsWithCondition(
+            orderId = transaction.orderId,
+            expectedStatus = expectedStatus,
+            newStatus = transaction.status,
+            retryCount = transaction.retryCount,
+            pgQueryCount = transaction.pgQueryCount,
+            cancelRetryCount = transaction.cancelRetryCount,
+            updatedAt = transaction.updatedAt,
+        )
+    }
+
     override fun findById(orderId: String): PaymentTransaction? {
         return jpaRepository.findByIdOrNull(orderId)?.toDomain()
     }
@@ -55,6 +70,14 @@ class JpaPaymentRepositoryAdapter(
 
     override fun updateStatusBulk(orderIds: List<String>, status: PaymentStatus): Int {
         return jpaRepository.updateStatusBulk(orderIds, status)
+    }
+
+    override fun updateStatusBulkWithCondition(
+        orderIds: List<String>,
+        expectedStatus: PaymentStatus,
+        newStatus: PaymentStatus,
+    ): Int {
+        return jpaRepository.updateStatusBulkWithCondition(orderIds, expectedStatus, newStatus)
     }
 
     override fun deleteAll() {

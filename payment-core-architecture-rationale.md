@@ -59,7 +59,7 @@ stateDiagram-v2
    - 코틀린 코루틴(Coroutines) 활용, 비동기 병렬로 PG사 단건 조회.
 4. **결과 동기화 및 보상 트랜잭션 [TX 4 / TX 5 시작]**
    - *(Hole 3 방어)* PG 응답 404 시: `pg_query_count++` 후 `PENDING` 유지 (임계치 도달 시 수동 개입 처리).
-   - PG 응답 SUCCESS/FAILED 시: 해당 상태로 DB Update.
+   - PG 응답 SUCCESS/FAILED 시: `WHERE status = 'PROCESSING'` 조건으로만 해당 상태를 DB Update.
    - *(Hole 5 방어)* 비즈니스 룰상 망취소가 필요한데 취소 API가 실패할 경우: 상태를 `CANCEL_PENDING`으로 격리 (기능 C로 위임).
    - **[TX 종료]**
 
@@ -72,8 +72,8 @@ stateDiagram-v2
 2. **망취소 API 재시도 [No TX Area]**
    - 지수적 백오프(Exponential Backoff) 적용 PG사 취소 재호출.
 3. **최종 결과 처리 [TX 7 시작]**
-   - 성공 시 `CANCELED` Update.
-   - 취소 API 실패 시 `cancel_retry_count++`.
+   - 성공 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `CANCELED` Update.
+   - 취소 API 실패 시 `WHERE status = 'CANCEL_PENDING'` 조건으로 `cancel_retry_count++`.
    - 취소 API 누적 5회 실패 시 `MANUAL_REFUND_REQUIRED`로 격상 및 슬랙 알람 발송.
    - **[TX 7 종료]**
 

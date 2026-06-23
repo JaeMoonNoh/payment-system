@@ -33,6 +33,7 @@ class ReconciliationProcessor(
         // 단일 트랜잭션 내에서 처리하므로 커넥션 풀을 1번만, 짧게 점유합니다!
         for ((orderId, result) in results) {
             val tx = paymentRepository.findById(orderId) ?: continue
+            if (tx.status != PaymentStatus.PROCESSING) continue
 
             when (result) {
                 is PgQueryResult.Success -> tx.transitTo(PaymentStatus.SUCCESS)
@@ -40,8 +41,8 @@ class ReconciliationProcessor(
                 is PgQueryResult.NotFound -> tx.recordFake404()
                 is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.releaseForReconciliationRetry()
             }
-            // 💡 JPA 더티체킹이 아닌 명시적 save로 영속화
-            paymentRepository.save(tx)
+
+            paymentRepository.saveIfStatus(tx, expectedStatus = PaymentStatus.PROCESSING)
         }
     }
 }

@@ -10,6 +10,11 @@ import com.payment.domain.PaymentTransaction
 interface PaymentRepositoryPort {
     fun save(transaction: PaymentTransaction): PaymentTransaction
     fun saveAndFlush(transaction: PaymentTransaction): PaymentTransaction
+    fun saveIfStatus(
+        transaction: PaymentTransaction,
+        expectedStatus: PaymentStatus,
+    ): Int
+
     fun findById(orderId: String): PaymentTransaction?
     fun findActiveByUserIdAndCartId(
         userId: Long,
@@ -29,6 +34,12 @@ interface PaymentRepositoryPort {
     fun updateStatusBulk(
         orderIds: List<String>,
         status: PaymentStatus
+    ): Int
+
+    fun updateStatusBulkWithCondition(
+        orderIds: List<String>,
+        expectedStatus: PaymentStatus,
+        newStatus: PaymentStatus,
     ): Int
 
     fun deleteAll()

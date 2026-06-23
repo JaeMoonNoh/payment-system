@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.time.LocalDateTime
 
 /**
  * Spring Data JPA 전용 리포지토리.
@@ -41,6 +42,29 @@ interface JpaPaymentRepository : JpaRepository<PaymentTransactionEntity, String>
         newStatus: PaymentStatus,
     ): Int
 
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE PaymentTransactionEntity t
+        SET t.status = :newStatus,
+            t.retryCount = :retryCount,
+            t.pgQueryCount = :pgQueryCount,
+            t.cancelRetryCount = :cancelRetryCount,
+            t.updatedAt = :updatedAt
+        WHERE t.orderId = :orderId
+          AND t.status = :expectedStatus
+        """
+    )
+    fun updateMutableFieldsWithCondition(
+        @Param("orderId") orderId: String,
+        @Param("expectedStatus") expectedStatus: PaymentStatus,
+        @Param("newStatus") newStatus: PaymentStatus,
+        @Param("retryCount") retryCount: Int,
+        @Param("pgQueryCount") pgQueryCount: Int,
+        @Param("cancelRetryCount") cancelRetryCount: Int,
+        @Param("updatedAt") updatedAt: LocalDateTime,
+    ): Int
+
     @Query(
         value = """
             SELECT * FROM payment_transactions
@@ -71,5 +95,20 @@ interface JpaPaymentRepository : JpaRepository<PaymentTransactionEntity, String>
     fun updateStatusBulk(
         @Param("orderIds") orderIds: List<String>,
         @Param("status") status: PaymentStatus
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE PaymentTransactionEntity p
+        SET p.status = :newStatus, p.updatedAt = CURRENT_TIMESTAMP
+        WHERE p.orderId IN :orderIds
+          AND p.status = :expectedStatus
+        """
+    )
+    fun updateStatusBulkWithCondition(
+        @Param("orderIds") orderIds: List<String>,
+        @Param("expectedStatus") expectedStatus: PaymentStatus,
+        @Param("newStatus") newStatus: PaymentStatus,
     ): Int
 }

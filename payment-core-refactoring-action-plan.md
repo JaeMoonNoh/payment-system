@@ -180,18 +180,20 @@
 
 목표: 웹훅, 승인 API, 워커가 동시에 같은 결제 건을 처리해도 상태를 역행시키지 않게 한다.
 
-현재 문제:
+정리된 정책:
 
-- `processGatheredResults`는 `findById` 후 도메인 객체를 변경하고 `save`한다.
-- 외부 PG 조회 중 웹훅이 먼저 상태를 바꾼 경우, 워커가 나중에 저장하면서 최신 상태를 덮어쓸 가능성을 점검해야 한다.
+- reconciliation 결과 반영은 현재 DB 상태가 `PROCESSING`일 때만 수행한다.
+- cancellation 결과 반영은 현재 DB 상태가 `CANCEL_PENDING`일 때만 수행한다.
+- 카운터 변경이 필요한 도메인 객체 저장도 `saveIfStatus`로 조건부 반영한다.
+- 오래된 PG/취소 결과가 최신 상태를 덮어쓰지 못한다.
 
 작업:
 
-- [ ] reconciliation 결과 반영 시 `expectedStatus = PROCESSING` 조건을 강제한다.
-- [ ] cancellation 결과 반영 시 `expectedStatus = CANCEL_PENDING` 조건을 강제한다.
-- [ ] bulk update에도 expected status 조건을 포함한다.
-- [ ] `save` 기반 전체 교체가 최신 상태를 덮어쓰지 않는지 점검한다.
-- [ ] 레이스 테스트를 추가한다.
+- [x] reconciliation 결과 반영 시 `expectedStatus = PROCESSING` 조건을 강제한다.
+- [x] cancellation 결과 반영 시 `expectedStatus = CANCEL_PENDING` 조건을 강제한다.
+- [x] bulk update에도 expected status 조건을 포함한다.
+- [x] `save` 기반 전체 교체가 최신 상태를 덮어쓰지 않는지 점검한다.
+- [x] 레이스 테스트를 추가한다.
   - 워커가 PG 조회 중 웹훅이 `SUCCESS` 처리
   - 워커가 PG 조회 중 승인 API 결과 반영
   - 취소 워커 처리 중 수동 환불 상태 변경

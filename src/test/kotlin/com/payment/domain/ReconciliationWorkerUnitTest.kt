@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 class ReconciliationWorkerUnitTest {
 
     private lateinit var reconciliationWorker: ReconciliationWorker
+    private lateinit var processor: ReconciliationProcessor
     private lateinit var fakeRepository: FakePaymentRepository
     private lateinit var fakeGateway: FakePaymentGatewayPort
 
@@ -21,7 +22,7 @@ class ReconciliationWorkerUnitTest {
         fakeRepository = FakePaymentRepository()
         fakeGateway = FakePaymentGatewayPort()
         
-        val processor = ReconciliationProcessor(fakeRepository)
+        processor = ReconciliationProcessor(fakeRepository)
         val properties = WorkerProperties(batchSize = 100, pollingDelayMs = 10000)
         reconciliationWorker = ReconciliationWorker(processor, fakeGateway, properties)
     }
@@ -122,5 +123,56 @@ class ReconciliationWorkerUnitTest {
         assertEquals(PaymentStatus.MANUAL_INTERVENTION, healedTx.status)
         assertEquals(5, healedTx.retryCount)
         assertEquals(0, fakeGateway.queryCallCount)
+    }
+
+    @Test
+    fun `PG 조회 중 이미 SUCCESS 처리된 건은 워커 실패 결과로 덮어쓰지 않는다`() {
+        // given
+        val tx = PaymentTransaction(
+            orderId = "race-1",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PROCESSING,
+        )
+        fakeRepository.save(tx)
+
+        fakeRepository.updateStatusWithCondition(
+            orderId = "race-1",
+            expectedStatus = PaymentStatus.PROCESSING,
+            newStatus = PaymentStatus.SUCCESS,
+        )
+
+        // when
+        processor.processGatheredResults(listOf("race-1" to PgQueryResult.Failed("late failed result")))
+
+        // then
+        val result = fakeRepository.findById("race-1")!!
+        assertEquals(PaymentStatus.SUCCESS, result.status)
+    }
+
+    @Test
+    fun `PG 조회 중 이미 SUCCESS 처리된 건은 404 결과로 pgQueryCount를 증가시키지 않는다`() {
+        // given
+        val tx = PaymentTransaction(
+            orderId = "race-2",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PROCESSING,
+        )
+        fakeRepository.save(tx)
+
+        fakeRepository.updateStatusWithCondition(
+            orderId = "race-2",
+            expectedStatus = PaymentStatus.PROCESSING,
+            newStatus = PaymentStatus.SUCCESS,
+        )
+
+        // when
+        processor.processGatheredResults(listOf("race-2" to PgQueryResult.NotFound))
+
+        // then
+        val result = fakeRepository.findById("race-2")!!
+        assertEquals(PaymentStatus.SUCCESS, result.status)
+        assertEquals(0, result.pgQueryCount)
     }
 }

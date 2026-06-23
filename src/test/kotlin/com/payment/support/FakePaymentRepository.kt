@@ -32,6 +32,18 @@ class FakePaymentRepository : PaymentRepositoryPort {
     override fun saveAndFlush(transaction: PaymentTransaction): PaymentTransaction =
         save(transaction)
 
+    override fun saveIfStatus(
+        transaction: PaymentTransaction,
+        expectedStatus: PaymentStatus,
+    ): Int {
+        val current = store[transaction.orderId] ?: return 0
+        if (current.status != expectedStatus) return 0
+
+        val copy = deepCopy(transaction)
+        store[copy.orderId] = copy
+        return 1
+    }
+
     override fun findById(orderId: String): PaymentTransaction? {
         return store[orderId]?.let { deepCopy(it) }
     }
@@ -113,6 +125,32 @@ class FakePaymentRepository : PaymentRepositoryPort {
                 userId = tx.userId,
                 cartId = tx.cartId,
                 status = status,
+                retryCount = tx.retryCount,
+                pgQueryCount = tx.pgQueryCount,
+                cancelRetryCount = tx.cancelRetryCount,
+                createdAt = tx.createdAt,
+                updatedAt = LocalDateTime.now()
+            )
+            count++
+        }
+        return count
+    }
+
+    override fun updateStatusBulkWithCondition(
+        orderIds: List<String>,
+        expectedStatus: PaymentStatus,
+        newStatus: PaymentStatus,
+    ): Int {
+        var count = 0
+        for (orderId in orderIds) {
+            val tx = store[orderId] ?: continue
+            if (tx.status != expectedStatus) continue
+
+            store[orderId] = PaymentTransaction(
+                orderId = tx.orderId,
+                userId = tx.userId,
+                cartId = tx.cartId,
+                status = newStatus,
                 retryCount = tx.retryCount,
                 pgQueryCount = tx.pgQueryCount,
                 cancelRetryCount = tx.cancelRetryCount,
