@@ -2,6 +2,7 @@ package com.payment.domain
 
 import com.payment.config.WorkerProperties
 import com.payment.port.PgQueryResult
+import com.payment.support.FakePaymentAlertPort
 import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.FakePaymentRepository
 import kotlinx.coroutines.runBlocking
@@ -16,13 +17,15 @@ class ReconciliationWorkerUnitTest {
     private lateinit var processor: ReconciliationProcessor
     private lateinit var fakeRepository: FakePaymentRepository
     private lateinit var fakeGateway: FakePaymentGatewayPort
+    private lateinit var fakeAlertPort: FakePaymentAlertPort
 
     @BeforeEach
     fun setUp() {
         fakeRepository = FakePaymentRepository()
         fakeGateway = FakePaymentGatewayPort()
+        fakeAlertPort = FakePaymentAlertPort()
         
-        processor = ReconciliationProcessor(fakeRepository)
+        processor = ReconciliationProcessor(fakeRepository, fakeAlertPort)
         val properties = WorkerProperties(batchSize = 100, pollingDelayMs = 10000)
         reconciliationWorker = ReconciliationWorker(processor, fakeGateway, properties)
     }
@@ -145,6 +148,35 @@ class ReconciliationWorkerUnitTest {
         assertEquals(PaymentStatus.MANUAL_INTERVENTION, healedTx.status)
         assertEquals(5, healedTx.retryCount)
         assertEquals(0, fakeGateway.queryCallCount)
+        assertEquals(1, fakeAlertPort.manualInterventionAlerts.size)
+        assertEquals("zombie-4", fakeAlertPort.manualInterventionAlerts.single().orderId)
+    }
+
+    @Test
+    fun `PG 조회 404가 5회에 도달하면 MANUAL_INTERVENTION 알림을 발송한다`() = runBlocking {
+        // given
+        val tx = PaymentTransaction(
+            orderId = "zombie-5",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PENDING,
+            pgQueryCount = 4,
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
+        )
+        fakeRepository.save(tx)
+
+        fakeGateway.setDefaultQueryResult(PgQueryResult.NotFound)
+
+        // when
+        reconciliationWorker.healZombies()
+
+        // then
+        val result = fakeRepository.findById("zombie-5")!!
+        assertEquals(PaymentStatus.MANUAL_INTERVENTION, result.status)
+        assertEquals(5, result.pgQueryCount)
+        assertEquals(1, fakeAlertPort.manualInterventionAlerts.size)
+        assertEquals("zombie-5", fakeAlertPort.manualInterventionAlerts.single().orderId)
     }
 
     @Test

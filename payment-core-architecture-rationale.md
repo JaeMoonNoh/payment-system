@@ -325,6 +325,19 @@ UPDATE rows_affected == 0
 * **Graceful Shutdown 활성화:** Spring Boot의 `server.shutdown=graceful` 설정을 통해 신규 요청은 차단하되, 이미 유입된 결제 요청은 최대 설정 시간(예: 30초) 동안 처리를 완료하고 종료됩니다.
 * **워커 세이프티 (Worker Safety):** [기능 B, C]와 같은 백그라운드 워커는 `SmartLifecycle` 또는 `@PreDestroy`를 구현합니다. `SIGTERM` 신호 수신 시, 현재 선점하여 처리 중인 결제 건의 `UPDATE` 로직이 완료될 때까지 워커의 스레드 풀 종료를 지연시켜 데이터 정합성 유실을 방지합니다.
 
+### 3. 운영 관측성과 수동 개입 (Observability & Manual Ops)
+
+자동화가 한계에 도달한 결제 건은 운영자가 즉시 추적할 수 있어야 합니다.
+
+* **Alert Port:** `MANUAL_INTERVENTION`, `MANUAL_REFUND_REQUIRED` 전환 시 `PaymentAlertPort`를 통해 알림 경계를 호출합니다. 현재 구현은 로그 기반 어댑터이며, Slack/PagerDuty 등 외부 알림 채널은 이 포트의 구현체로 교체할 수 있습니다.
+* **상태 전이 로그:** 상태 전이 로그에는 `orderId`, 이전 상태, 다음 상태, 전이 원인, `retry_count`, `pg_query_count`, `cancel_retry_count`를 남깁니다.
+* **민감 정보 로깅 금지:** 카드번호, 고객 식별번호, PG secret key, webhook signature 원문은 로그에 남기지 않습니다.
+* **운영 조회 후보:**
+  - 장기 `PENDING`: `status = 'PENDING' AND created_at < NOW() - INTERVAL '3 minutes'`
+  - 장기 `PROCESSING`: `status = 'PROCESSING' AND updated_at < NOW() - INTERVAL '10 minutes'`
+  - 취소 대기: `status = 'CANCEL_PENDING'`
+  - 수동 개입: `status IN ('MANUAL_INTERVENTION', 'MANUAL_REFUND_REQUIRED')`
+
 ---
 
 ## 📋 전체 방어 전략 요약

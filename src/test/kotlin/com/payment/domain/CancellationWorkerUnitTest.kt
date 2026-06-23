@@ -2,6 +2,7 @@ package com.payment.domain
 
 import com.payment.config.WorkerProperties
 import com.payment.port.PgCancelResult
+import com.payment.support.FakePaymentAlertPort
 import com.payment.support.FakePaymentGatewayPort
 import com.payment.support.FakePaymentRepository
 import kotlinx.coroutines.runBlocking
@@ -19,13 +20,15 @@ class CancellationWorkerUnitTest {
     private lateinit var processor: CancellationProcessor
     private lateinit var fakeRepository: FakePaymentRepository
     private lateinit var fakeGateway: FakePaymentGatewayPort
+    private lateinit var fakeAlertPort: FakePaymentAlertPort
 
     @BeforeEach
     fun setUp() {
         fakeRepository = FakePaymentRepository()
         fakeGateway = FakePaymentGatewayPort()
+        fakeAlertPort = FakePaymentAlertPort()
         
-        processor = CancellationProcessor(fakeRepository)
+        processor = CancellationProcessor(fakeRepository, fakeAlertPort)
         val properties = WorkerProperties(batchSize = 100, pollingDelayMs = 10000)
         cancellationWorker = CancellationWorker(processor, fakeGateway, properties)
     }
@@ -53,6 +56,7 @@ class CancellationWorkerUnitTest {
         val resultTx = fakeRepository.findById("cancel-1")!!
         assertEquals(PaymentStatus.CANCELED, resultTx.status)
         assertEquals(0, resultTx.cancelRetryCount)
+        assertEquals(0, fakeAlertPort.manualRefundRequiredAlerts.size)
     }
 
     @Test
@@ -98,6 +102,32 @@ class CancellationWorkerUnitTest {
         val resultTx = fakeRepository.findById("cancel-2")!!
         assertEquals(PaymentStatus.CANCEL_PENDING, resultTx.status)
         assertEquals(1, resultTx.cancelRetryCount)
+        assertEquals(0, fakeAlertPort.manualRefundRequiredAlerts.size)
+    }
+
+    @Test
+    fun `망취소 실패가 5회에 도달하면 MANUAL_REFUND_REQUIRED 알림을 발송한다`() = runBlocking {
+        // given
+        val cancelTargetTx = PaymentTransaction(
+            orderId = "cancel-3",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.CANCEL_PENDING,
+            cancelRetryCount = 4,
+        )
+        fakeRepository.save(cancelTargetTx)
+
+        fakeGateway.setDefaultCancelResult(PgCancelResult.Error("Network Timeout"))
+
+        // when
+        cancellationWorker.processCancellations()
+
+        // then
+        val resultTx = fakeRepository.findById("cancel-3")!!
+        assertEquals(PaymentStatus.MANUAL_REFUND_REQUIRED, resultTx.status)
+        assertEquals(5, resultTx.cancelRetryCount)
+        assertEquals(1, fakeAlertPort.manualRefundRequiredAlerts.size)
+        assertEquals("cancel-3", fakeAlertPort.manualRefundRequiredAlerts.single().orderId)
     }
 
     @Test

@@ -255,15 +255,15 @@
 
 작업:
 
-- [ ] `MANUAL_INTERVENTION`, `MANUAL_REFUND_REQUIRED` 전환 시 알림 포트를 추가한다.
+- [x] `MANUAL_INTERVENTION`, `MANUAL_REFUND_REQUIRED` 전환 시 알림 포트를 추가한다.
   - 당장 Slack 구현이 부담이면 `PaymentAlertPort` 인터페이스부터 둔다.
-- [ ] 상태 전이 로그에 `orderId`, 이전 상태, 다음 상태, 원인, 카운터 값을 남긴다.
-- [ ] 민감 정보는 로그에서 제거한다.
+- [x] 상태 전이 로그에 `orderId`, 이전 상태, 다음 상태, 원인, 카운터 값을 남긴다.
+- [x] 민감 정보는 로그에서 제거한다.
   - 카드번호
   - 고객 식별번호
   - webhook signature
   - PG secret key
-- [ ] 운영 조회용 쿼리 또는 간단한 admin API 후보를 문서화한다.
+- [x] 운영 조회용 쿼리 또는 간단한 admin API 후보를 문서화한다.
   - 장기 `PENDING`
   - 장기 `PROCESSING`
   - `CANCEL_PENDING`
