@@ -35,7 +35,15 @@ logging:
 
 pg:
   api:
-    key: "test_sk_pP2YxJ4K87aXeB9bb1ymVRGZwXLO"
+    key: ${PG_API_KEY}
+
+payment:
+  webhook:
+    security:
+      allowed-clock-skew-seconds: ${WEBHOOK_ALLOWED_CLOCK_SKEW_SECONDS:300}
+  worker:
+    batch-size: 100
+    polling-delay-ms: 10000
 
 resilience4j:
   retry:
@@ -82,7 +90,3 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 30000ms
         permitted-number-of-calls-in-half-open-state: 3
-payment:
-  worker:
-    batch-size: 100
-    polling-delay-ms: 10000

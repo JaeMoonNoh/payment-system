@@ -3,6 +3,7 @@ package com.payment.util
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -72,6 +73,50 @@ class WebhookSignatureValidatorTest {
 
         // then
         assertFalse(isValid, "오래된 timestamp의 재전송 요청은 거절되어야 합니다.")
+    }
+
+    @Test
+    fun `설정된 timestamp 허용 범위 안에 있으면 true를 반환한다`() {
+        // given
+        val validator = WebhookSignatureValidator(testSecretKey, Duration.ofSeconds(30))
+        val payload = """{"orderId": "ORD-123", "status": "DONE"}"""
+        val timestamp = (System.currentTimeMillis() / 1000 - 20).toString()
+        val validSignature = generateMockSignature(payload, timestamp, testSecretKey)
+
+        // when
+        val isValid = validator.isValid(payload, validSignature, timestamp)
+
+        // then
+        assertTrue(isValid, "설정된 허용 범위 안의 timestamp는 통과해야 합니다.")
+    }
+
+    @Test
+    fun `설정된 timestamp 허용 범위를 벗어나면 false를 반환한다`() {
+        // given
+        val validator = WebhookSignatureValidator(testSecretKey, Duration.ofSeconds(30))
+        val payload = """{"orderId": "ORD-123", "status": "DONE"}"""
+        val oldTimestamp = (System.currentTimeMillis() / 1000 - 31).toString()
+        val validSignature = generateMockSignature(payload, oldTimestamp, testSecretKey)
+
+        // when
+        val isValid = validator.isValid(payload, validSignature, oldTimestamp)
+
+        // then
+        assertFalse(isValid, "설정된 허용 범위를 벗어난 timestamp는 거절되어야 합니다.")
+    }
+
+    @Test
+    fun `timestamp 형식이 올바르지 않으면 false를 반환한다`() {
+        // given
+        val payload = """{"orderId": "ORD-123", "status": "DONE"}"""
+        val malformedTimestamp = "not-a-timestamp"
+        val signature = generateMockSignature(payload, currentTimestamp(), testSecretKey)
+
+        // when
+        val isValid = validator.isValid(payload, signature, malformedTimestamp)
+
+        // then
+        assertFalse(isValid, "숫자가 아닌 timestamp는 거절되어야 합니다.")
     }
 
     // 테스트를 위한 서명 생성 도우미 함수 (토스페이먼츠 역할을 대신함)

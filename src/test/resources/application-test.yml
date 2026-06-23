@@ -13,5 +13,13 @@ logging:
     org.hibernate.orm.jdbc.bind: trace
 
 payment:
+  webhook:
+    security:
+      allowed-clock-skew-seconds: 300
+
   worker:
     enabled: false
+
+pg:
+  api:
+    key: test_pg_secret_key_for_tests_only

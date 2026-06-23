@@ -310,8 +310,23 @@ PG API라고 해서 모두 같은 재시도 정책을 적용하지 않았습니�
 - raw payload와 `X-PG-Timestamp` 기반 HMAC-SHA256 서명 검증
 - constant-time signature 비교
 - timestamp 기반 replay attack 방어
+- replay 허용 시간은 `payment.webhook.security.allowed-clock-skew-seconds` 설정으로 외부화
 - signature 원문 로그 금지
 - 알 수 없는 webhook status는 `400 Bad Request`
+
+## Secure Coding Baseline
+
+결제 서버에서는 정합성뿐 아니라 코드 레벨에서 확인 가능한 보안 기본기도 중요하다고 판단했습니다.
+
+적용한 보안 기준은 다음과 같습니다.
+
+- PG API key는 `application.yml`에 하드코딩하지 않고 `PG_API_KEY` 환경변수로만 주입
+- 테스트 환경은 `application-test.yml`의 테스트 전용 key로 분리
+- PG secret key는 `PgApiProperties`에서 blank 여부를 검증한 뒤 adapter와 webhook validator에 주입
+- Webhook replay 허용 시간은 설정값으로 분리하고 양수 검증
+- 결제 승인 요청 DTO는 `@Positive`로 `userId`, `cartId` 검증
+- Webhook payload는 `@NotBlank`로 `orderId`, `status` 검증
+- 잘못된 webhook payload는 도메인 로직으로 넘기지 않고 controller boundary에서 `400 Bad Request` 처리
 
 ## 테스트 전략
 

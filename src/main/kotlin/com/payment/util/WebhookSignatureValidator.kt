@@ -1,7 +1,9 @@
 package com.payment.util
 
+import com.payment.config.PgApiProperties
+import com.payment.config.WebhookSecurityProperties
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.security.MessageDigest
 import java.time.Duration
@@ -11,12 +13,23 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Component
-class WebhookSignatureValidator(
-    // 💡 application.yml에 저장해둔 PG사 시크릿 키를 대칭키로 사용합니다.
-    @Value("\${pg.api.key}") private val secretKey: String
+class WebhookSignatureValidator @Autowired constructor(
+    pgApiProperties: PgApiProperties,
+    webhookSecurityProperties: WebhookSecurityProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val allowedClockSkew = Duration.ofMinutes(5)
+    private val secretKey = pgApiProperties.requireKey()
+    private val allowedClockSkew = Duration.ofSeconds(
+        webhookSecurityProperties.requireAllowedClockSkewSeconds()
+    )
+
+    constructor(
+        secretKey: String,
+        allowedClockSkew: Duration = Duration.ofMinutes(5),
+    ) : this(
+        PgApiProperties().apply { key = secretKey },
+        WebhookSecurityProperties().apply { allowedClockSkewSeconds = allowedClockSkew.seconds }
+    )
 
     fun isValid(payload: String, signature: String, timestamp: String): Boolean {
         return try {

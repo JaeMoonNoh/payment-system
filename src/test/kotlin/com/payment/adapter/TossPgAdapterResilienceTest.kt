@@ -1,5 +1,6 @@
 package com.payment.adapter
 
+import com.payment.config.PgApiProperties
 import com.payment.port.PgApprovalResult
 import com.payment.port.PgCancelResult
 import com.payment.port.PgQueryResult
@@ -213,5 +214,9 @@ class TossPgAdapterResilienceTest {
 
         @Bean
         fun circuitBreakerRegistry(): CircuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
+
+        @Bean
+        fun pgApiProperties(): PgApiProperties =
+            PgApiProperties().apply { key = "test-api-key" }
     }
 }

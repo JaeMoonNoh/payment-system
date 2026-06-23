@@ -6,6 +6,10 @@ import com.payment.domain.AuthorizationResult
 import com.payment.domain.PaymentService
 import com.payment.domain.WebhookStatusSynchronizer
 import com.payment.util.WebhookSignatureValidator
+import jakarta.validation.Valid
+import jakarta.validation.Validator
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Positive
 import kotlinx.coroutines.slf4j.MDCContext // 💡 필수 임포트
 import kotlinx.coroutines.withContext      // 💡 필수 임포트
 import org.slf4j.LoggerFactory
@@ -19,13 +23,14 @@ class PaymentController(
     private val paymentService: PaymentService,
     private val webhookSynchronizer: WebhookStatusSynchronizer,
     private val signatureValidator: WebhookSignatureValidator,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val beanValidator: Validator,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @PostMapping("/authorize")
     suspend fun authorize(
-        @RequestBody request: PaymentRequest
+        @Valid @RequestBody request: PaymentRequest
     ): ResponseEntity<PaymentResponse> = withContext(MDCContext()) { // 💡 전체 로직을 MDCContext로 감쌉니다.
         
         log.info("결제 승인 요청 수신 - userId: ${request.userId}, cartId: ${request.cartId}")
@@ -73,6 +78,13 @@ class PaymentController(
             return@withContext ResponseEntity.badRequest().build()
         }
 
+        val violations = beanValidator.validate(webhookData)
+        if (violations.isNotEmpty()) {
+            val invalidFields = violations.map { it.propertyPath.toString() }
+            log.warn("웹훅 페이로드 검증 실패: fields={}", invalidFields)
+            return@withContext ResponseEntity.badRequest().build()
+        }
+
         try {
             val synced = webhookSynchronizer.sync(webhookData.orderId, webhookData.status)
             if (!synced) {
@@ -88,6 +100,20 @@ class PaymentController(
     }
 }
 
-data class WebhookPayload(val orderId: String, val status: String)
-data class PaymentRequest(val userId: Long, val cartId: Long)
+data class WebhookPayload(
+    @field:NotBlank
+    val orderId: String,
+
+    @field:NotBlank
+    val status: String,
+)
+
+data class PaymentRequest(
+    @field:Positive
+    val userId: Long,
+
+    @field:Positive
+    val cartId: Long,
+)
+
 data class PaymentResponse(val orderId: String, val status: String, val message: String? = null)

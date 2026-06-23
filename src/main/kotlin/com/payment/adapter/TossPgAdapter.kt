@@ -1,12 +1,12 @@
 package com.payment.adapter
 
+import com.payment.config.PgApiProperties
 import com.payment.port.*
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.kotlin.circuitbreaker.executeSuspendFunction
 import io.github.resilience4j.kotlin.retry.executeSuspendFunction
 import io.github.resilience4j.retry.RetryRegistry
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Profile
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
@@ -21,13 +21,14 @@ import java.util.*
 @Profile("prod", "dev")
 class TossPgAdapter(
     builder: RestClient.Builder,
-    @Value("\${pg.api.key}") private val apiKey: String,
+    pgApiProperties: PgApiProperties,
     retryRegistry: RetryRegistry,
     circuitBreakerRegistry: CircuitBreakerRegistry
 ) : PaymentGatewayPort {
 
     private val restClient: RestClient = builder.build()
     private val log = LoggerFactory.getLogger(javaClass)
+    private val apiKey = pgApiProperties.requireKey()
     private val encodedKey = Base64.getEncoder().encodeToString("$apiKey:".toByteArray())
 
     private val approvalCircuitBreaker = circuitBreakerRegistry.circuitBreaker("pgApproval")

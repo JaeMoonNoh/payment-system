@@ -31,11 +31,13 @@ Kotlin + Spring Boot + JPA 기반 결제 코어 실험 프로젝트입니다.
 - DB URL: `jdbc:postgresql://localhost:5432/payment`
 - DB username/password: `payment` / `payment`
 - Flyway migration: `src/main/resources/db/migration`
-- PG API key: `pg.api.key` 설정값을 실제 환경에서는 별도 secret으로 교체해야 합니다.
+- PG API key: `PG_API_KEY` 환경변수로 주입합니다. 운영 secret은 코드와 git에 저장하지 않습니다.
+- Webhook timestamp 허용 범위: `WEBHOOK_ALLOWED_CLOCK_SKEW_SECONDS`, 기본값 300초
 
 애플리케이션 실행:
 
 ```bash
+export PG_API_KEY=replace-with-local-secret
 ./gradlew bootRun
 ```
 
