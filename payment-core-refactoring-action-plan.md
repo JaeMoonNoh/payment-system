@@ -119,19 +119,19 @@
 
 작업:
 
-- [ ] Toss 결제 조회 응답의 상태값을 도메인 결과로 매핑한다.
+- [x] Toss 결제 조회 응답의 상태값을 도메인 결과로 매핑한다.
   - 결제 완료 상태 → `PgQueryResult.Success`
   - 명시적 실패 상태 → `PgQueryResult.Failed`
   - HTTP 404 → `PgQueryResult.NotFound`
   - 네트워크 timeout → `PgQueryResult.Timeout`
   - 나머지 예외 → `PgQueryResult.Error`
-- [ ] `requestApproval`에서도 응답 status를 확인한다.
+- [x] `requestApproval`에서도 응답 status를 확인한다.
   - 응답 body가 null이거나 알 수 없는 상태면 성공으로 간주하지 않는다.
-- [ ] Toss 취소 API를 실제 구현한다.
+- [x] Toss 취소 API를 실제 구현한다.
   - 취소 성공 → `PgCancelResult.Success`
   - 취소 실패 → `PgCancelResult.Failed`
   - timeout/network → `PgCancelResult.Error`
-- [ ] MockRestServiceServer 기반 어댑터 테스트를 보강한다.
+- [x] MockRestServiceServer 기반 어댑터 테스트를 보강한다.
   - 200 + DONE
   - 200 + FAILED 계열
   - 404

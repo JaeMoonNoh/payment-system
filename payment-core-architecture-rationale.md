@@ -163,6 +163,11 @@ PG사 내부의 복제 지연(Replication Lag)이나 큐잉 지연으로 인해 
 활용해 재시도 대상으로 편입. 5회 이상 반복 확인 후에도 404일 때만 `MANUAL_INTERVENTION`으로
 전환하여 슬랙 알람 발생.
 
+**Toss 응답 매핑 정책:** PG 어댑터는 HTTP 200 응답을 무조건 성공으로 보지 않습니다.
+`status = DONE`일 때만 성공으로 매핑하고, `ABORTED`, `EXPIRED`, `CANCELED` 등 명시적 실패/취소
+상태는 도메인 실패 결과로 변환합니다. HTTP 404는 `NotFound`로 분리하여 가짜 404 방어 로직이
+작동하도록 하며, 네트워크 타임아웃은 별도 timeout/error 결과로 격리합니다.
+
 ---
 
 ## 🚨 [Hole 3-1] retry_count 이중 용도 충돌 (Counter Semantic Collision)
