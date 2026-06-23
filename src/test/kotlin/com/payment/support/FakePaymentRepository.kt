@@ -29,6 +29,9 @@ class FakePaymentRepository : PaymentRepositoryPort {
         return deepCopy(copy)
     }
 
+    override fun saveAndFlush(transaction: PaymentTransaction): PaymentTransaction =
+        save(transaction)
+
     override fun findById(orderId: String): PaymentTransaction? {
         return store[orderId]?.let { deepCopy(it) }
     }

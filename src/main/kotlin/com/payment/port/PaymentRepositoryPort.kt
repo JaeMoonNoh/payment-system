@@ -9,11 +9,12 @@ import com.payment.domain.PaymentTransaction
  */
 interface PaymentRepositoryPort {
     fun save(transaction: PaymentTransaction): PaymentTransaction
+    fun saveAndFlush(transaction: PaymentTransaction): PaymentTransaction
     fun findById(orderId: String): PaymentTransaction?
     fun findActiveByUserIdAndCartId(
         userId: Long,
         cartId: Long,
-        statuses: List<PaymentStatus> = listOf(PaymentStatus.PENDING, PaymentStatus.PROCESSING)
+        statuses: List<PaymentStatus> = PaymentStatus.DUPLICATE_PAYMENT_BLOCKING_STATUSES
     ): PaymentTransaction?
 
     fun updateStatusWithCondition(

@@ -20,6 +20,11 @@ class JpaPaymentRepositoryAdapter(
         return jpaRepository.save(entity).toDomain()
     }
 
+    override fun saveAndFlush(transaction: PaymentTransaction): PaymentTransaction {
+        val entity = PaymentTransactionEntity.fromDomain(transaction)
+        return jpaRepository.saveAndFlush(entity).toDomain()
+    }
+
     override fun findById(orderId: String): PaymentTransaction? {
         return jpaRepository.findByIdOrNull(orderId)?.toDomain()
     }

@@ -27,11 +27,12 @@ class PaymentTransactionCreator(
                 userId = userId,
                 cartId = cartId,
             )
-            val saved = paymentRepository.save(transaction)
+            val saved = paymentRepository.saveAndFlush(transaction)
             CreatePendingResult.Created(saved)
         } catch (e: DataIntegrityViolationException) {
             // TOCTOU 방어: 유니크 인덱스 충돌 시 Conflict 처리
-            CreatePendingResult.AlreadyExists("unknown")
+            val activeOrder = paymentRepository.findActiveByUserIdAndCartId(userId, cartId)
+            CreatePendingResult.AlreadyExists(activeOrder?.orderId ?: "unknown")
         }
     }
 }

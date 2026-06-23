@@ -15,7 +15,13 @@ CREATE TABLE payment_transactions (
 CREATE INDEX idx_payment_transactions_user_id ON payment_transactions(user_id);
 
 -- 💡 3. [Hole 1 방어] 이중 결제 원천 차단을 위한 부분 유니크 인덱스 (TOCTOU 방어)
--- 상태가 PENDING이거나 UNKNOWN인 진행 중인 결제는 유저+장바구니 조합당 단 1건만 존재할 수 있습니다.
+-- 아직 결제 정합성이 확정되지 않은 상태는 유저+장바구니 조합당 단 1건만 존재할 수 있습니다.
 CREATE UNIQUE INDEX uix_active_order 
 ON payment_transactions(user_id, cart_id) 
-WHERE status IN ('PENDING', 'UNKNOWN');
+WHERE status IN (
+    'PENDING',
+    'PROCESSING',
+    'CANCEL_PENDING',
+    'MANUAL_INTERVENTION',
+    'MANUAL_REFUND_REQUIRED'
+);

@@ -90,7 +90,8 @@ stateDiagram-v2
 ### 3. 방어 아키텍처 (The Solution)
 
 **[1차 방어] 애플리케이션 레벨 Active Order Lock**
-결제 트랜잭션 진입 시, `user_id + cart_id` 기반으로 `status IN ('PENDING', 'UNKNOWN')`인 거래가
+결제 트랜잭션 진입 시, `user_id + cart_id` 기반으로 아직 결제 정합성이 확정되지 않은
+상태(`PENDING`, `PROCESSING`, `CANCEL_PENDING`, `MANUAL_INTERVENTION`, `MANUAL_REFUND_REQUIRED`)의 거래가
 존재하는지 선행 조회. 진행 중인 거래가 단 1건이라도 존재할 경우, 신규 `order_id` 발급 자체를
 차단하고 `ConflictException`을 던져 원천적으로 이중 결제를 방어.
 
@@ -105,7 +106,13 @@ stateDiagram-v2
 -- 부분 유니크 인덱스: Active 상태인 건에 한해 (user_id, cart_id) 중복 차단
 CREATE UNIQUE INDEX uix_active_order
 ON payment_transactions(user_id, cart_id)
-WHERE status IN ('PENDING', 'UNKNOWN');
+WHERE status IN (
+    'PENDING',
+    'PROCESSING',
+    'CANCEL_PENDING',
+    'MANUAL_INTERVENTION',
+    'MANUAL_REFUND_REQUIRED'
+);
 ```
 
 두 번째 INSERT는 DB에서 `UniqueConstraintViolation`으로 자동 거부되며,
@@ -152,7 +159,7 @@ PG사 내부의 복제 지연(Replication Lag)이나 큐잉 지연으로 인해 
 > 이는 단순 404와 PG사 스펙 상 구분되는 별도 응답 코드로 확인해야 한다.
 > `pg_query_count`를 `retry_count`와 분리하는 이유는 아래 Hole 3-1을 참조.
 
-**404 응답의 UNKNOWN 취급:** 404 응답을 즉각적인 실패로 간주하지 않고 `pg_query_count`를
+**404 응답의 미확정 취급:** 404 응답을 즉각적인 실패로 간주하지 않고 `pg_query_count`를
 활용해 재시도 대상으로 편입. 5회 이상 반복 확인 후에도 404일 때만 `MANUAL_INTERVENTION`으로
 전환하여 슬랙 알람 발생.
 

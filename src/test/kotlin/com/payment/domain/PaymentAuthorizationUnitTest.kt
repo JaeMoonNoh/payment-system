@@ -6,10 +6,11 @@ import com.payment.support.FakePaymentRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 
 /**
  * 순수 단위 테스트 — Spring Context/DB 없이 Fake 객체만으로 비즈니스 로직을 검증합니다.
@@ -52,6 +53,41 @@ class PaymentAuthorizationUnitTest {
 
         // then
         assertIs<AuthorizationResult.Conflict>(result)
+    }
+
+    @ParameterizedTest(name = "{0} 상태의 기존 결제 건이 있으면 중복 결제를 차단한다")
+    @EnumSource(
+        value = PaymentStatus::class,
+        names = ["PENDING", "PROCESSING", "CANCEL_PENDING", "MANUAL_INTERVENTION", "MANUAL_REFUND_REQUIRED"],
+    )
+    fun `정합성이 확정되지 않은 상태는 중복 결제를 차단한다`(blockingStatus: PaymentStatus) = runBlocking {
+        // given
+        fakeRepository.save(existingPayment(status = blockingStatus))
+
+        // when
+        val result = paymentService.authorize(userId = 1L, cartId = 100L)
+
+        // then
+        assertIs<AuthorizationResult.Conflict>(result)
+        assertEquals("existing-order-$blockingStatus", result.existingOrderId)
+    }
+
+    @ParameterizedTest(name = "{0} 상태의 기존 결제 건은 새 결제를 허용한다")
+    @EnumSource(
+        value = PaymentStatus::class,
+        names = ["SUCCESS", "FAILED", "CANCELED"],
+    )
+    fun `정합성이 확정된 상태는 새 결제를 허용한다`(settledStatus: PaymentStatus) = runBlocking {
+        // given
+        fakeRepository.save(existingPayment(status = settledStatus))
+        fakeGateway.setDefaultApprovalResult(PgApprovalResult.Success("pg-tx-new"))
+
+        // when
+        val result = paymentService.authorize(userId = 1L, cartId = 100L)
+
+        // then
+        assertIs<AuthorizationResult.Approved>(result)
+        assertNotEquals("existing-order-$settledStatus", result.orderId)
     }
 
     @Test
@@ -176,4 +212,12 @@ class PaymentAuthorizationUnitTest {
         // then
         assertIs<AuthorizationResult.Declined>(result)
     }
+
+    private fun existingPayment(status: PaymentStatus): PaymentTransaction =
+        PaymentTransaction(
+            orderId = "existing-order-$status",
+            userId = 1L,
+            cartId = 100L,
+            status = status,
+        )
 }

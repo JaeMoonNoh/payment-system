@@ -18,7 +18,7 @@
 - [ ] **행위 정의:** 동일 유저가 동일 장바구니로 결제를 시도할 때, 진행 중인 건이 있으면 신규 결제를 차단한다.
 - [ ] **Test:** 동일한 `user_id + cart_id`로 동시에 2건의 결제 요청 시, 1건만 진행되고 나머지는 `ConflictException`을 반환하는가?
 - [ ] **구현**
-  - [ ] 진입 시 `user_id + cart_id` 기준 Active 상태(`PENDING`, `UNKNOWN`) 선행 조회 및 `ConflictException` 반환
+  - [ ] 진입 시 `user_id + cart_id` 기준 Active 상태(`PENDING`, `PROCESSING`, `CANCEL_PENDING`, `MANUAL_INTERVENTION`, `MANUAL_REFUND_REQUIRED`) 선행 조회 및 `ConflictException` 반환
   - [ ] `DataIntegrityViolationException` 발생 시 `ConflictException`으로 변환하는 Handler 구현
   - [ ] 💡 *[TOCTOU 방어]* 애플리케이션 레벨 조회만으로는 나노초 단위 동시 요청을 막을 수 없다. 행위 검증 완료 후, DB 레벨 2차 방어선 추가 (→ 섹션 5 인덱스 적용)
 - [ ] **도출된 파라미터**
@@ -172,7 +172,13 @@
     ```sql
     CREATE UNIQUE INDEX uix_active_order
     ON payment_transactions(user_id, cart_id)
-    WHERE status IN ('PENDING', 'UNKNOWN');
+    WHERE status IN (
+        'PENDING',
+        'PROCESSING',
+        'CANCEL_PENDING',
+        'MANUAL_INTERVENTION',
+        'MANUAL_REFUND_REQUIRED'
+    );
     ```
 
 ---
