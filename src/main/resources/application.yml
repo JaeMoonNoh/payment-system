@@ -40,7 +40,7 @@ pg:
 resilience4j:
   retry:
     instances:
-      pgApi:
+      pgQuery:
         max-attempts: 3 # 최대 3번 시도 (최초 1번 + 재시도 2번)
         wait-duration: 1000ms # 실패 시 1초 대기
         enable-exponential-backoff: true # 지수적 백오프 활성화 (1초 -> 2초 -> 4초)
@@ -49,16 +49,39 @@ resilience4j:
           - org.springframework.web.client.RestClientException
           - java.io.IOException
           - java.util.concurrent.TimeoutException
+      pgCancel:
+        max-attempts: 5
+        wait-duration: 1000ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.web.client.RestClientException
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
 
   circuitbreaker:
     instances:
-      pgApi:
+      pgApproval:
         sliding-window-type: COUNT_BASED
         sliding-window-size: 10 # 최근 10번의 요청을 기준으로 통계 계산
         minimum-number-of-calls: 5 # 최소 5번은 호출되어야 차단 여부 판단 시작
         failure-rate-threshold: 50 # 50% 이상 실패하면 서킷 차단 (Open)
         wait-duration-in-open-state: 30000ms # 차단 후 30초가 지나면 다시 통신 시도 (Half-Open)
         permitted-number-of-calls-in-half-open-state: 3 # 30초 뒤 3번만 찔러보고 정상이면 완전 복구 (Closed)
+      pgQuery:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30000ms
+        permitted-number-of-calls-in-half-open-state: 3
+      pgCancel:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30000ms
+        permitted-number-of-calls-in-half-open-state: 3
 payment:
   worker:
     batch-size: 100

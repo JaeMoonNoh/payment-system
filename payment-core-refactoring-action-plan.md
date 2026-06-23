@@ -89,16 +89,16 @@
 
 작업:
 
-- [ ] 승인 API에 retry를 적용할지 정책을 확정한다.
-  - 추천안: 승인 API는 자동 retry 금지
-  - retry를 허용하려면 PG idempotency key 또는 `orderId` 기반 멱등 보장을 명시한다.
-- [ ] `requestApproval`과 `checkStatus`, `cancelPayment`의 resilience 설정을 분리한다.
+- [x] 승인 API에 retry를 적용할지 정책을 확정한다.
+  - 승인 API는 자동 retry 금지
+  - timeout 또는 5xx는 `PENDING`으로 남겨 보정 워커가 단건 조회로 복구한다.
+- [x] `requestApproval`과 `checkStatus`, `cancelPayment`의 resilience 설정을 분리한다.
   - 승인: timeout + circuit breaker 중심
   - 조회: retry 허용 가능
   - 취소: retry + exponential backoff 허용
-- [ ] 승인 API timeout은 `PgApprovalResult.Timeout`으로 반환하고, 내부 상태는 `PENDING` 유지한다.
-- [ ] 승인 실패와 timeout을 테스트에서 분리한다.
-- [ ] README 또는 아키텍처 문서에 PG 승인 멱등성 정책을 명시한다.
+- [x] 승인 API timeout은 `PgApprovalResult.Timeout`으로 반환하고, 내부 상태는 `PENDING` 유지한다.
+- [x] 승인 실패와 timeout을 테스트에서 분리한다.
+- [x] README 또는 아키텍처 문서에 PG 승인 멱등성 정책을 명시한다.
 
 완료 기준:
 

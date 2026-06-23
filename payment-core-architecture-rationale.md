@@ -296,7 +296,8 @@ UPDATE rows_affected == 0
 ### 1. 회복 탄력성 및 외부 장애 격리 (Fault Tolerance)
 외부 PG사의 지연이나 장애가 내부 시스템의 연쇄 중단(Cascading Failure)으로 번지지 않도록 **Resilience4j**를 활용한 격리 전략을 채택합니다.
 
-* **Circuit Breaker:** [기능 A]의 PG 승인 API 호출 시, 외부 서비스의 에러율이 임계치를 넘어서면 즉시 서킷을 개방(Open)합니다. 이를 통해 무의미한 네트워크 I/O를 차단하고 DB 커넥션 풀이 고갈되는 것을 방지합니다.
+* **Approval Circuit Breaker without Retry:** [기능 A]의 PG 승인 API는 자동 재시도하지 않습니다. 승인 요청은 고객 결제와 직접 연결되므로, 타임아웃이나 5xx가 발생하면 내부 상태를 `PENDING`으로 유지하고 보정 워커가 PG 단건 조회로 정합성을 복구합니다. Circuit Breaker는 적용하되 retry는 적용하지 않아 이중 승인 가능성을 차단합니다.
+* **Query Retry:** [기능 B]의 PG 단건 조회는 돈을 새로 움직이지 않는 보정 작업이므로 제한된 재시도를 허용합니다.
 * **Exponential Backoff Retry:** [기능 C]의 망취소 로직에서 단순 재시도가 아닌, 지수적 백오프 전략을 적용하여 외부 시스템에 가해지는 부하를 조절하고 성공 확률을 높입니다.
 * **Infra-aware Configuration:** `application.yml`의 모든 타임아웃(Read/Connect)과 커넥션 풀(HikariCP) 설정은 환경 변수(ENV)로 관리합니다. 이는 K8s 환경에서 트래픽 변화에 따라 코드 수정 없이 즉각적인 인프라 튜닝이 가능한 **Stateless 아키텍처**를 지향하기 위함입니다.
 

@@ -27,43 +27,44 @@ class TossPgAdapter(
     private val log = LoggerFactory.getLogger(javaClass)
     private val encodedKey = Base64.getEncoder().encodeToString("$apiKey:".toByteArray())
 
-    private val retry = retryRegistry.retry("pgApi")
-    private val circuitBreaker = circuitBreakerRegistry.circuitBreaker("pgApi")
+    private val approvalCircuitBreaker = circuitBreakerRegistry.circuitBreaker("pgApproval")
+    private val queryRetry = retryRegistry.retry("pgQuery")
+    private val queryCircuitBreaker = circuitBreakerRegistry.circuitBreaker("pgQuery")
+    private val cancelRetry = retryRegistry.retry("pgCancel")
+    private val cancelCircuitBreaker = circuitBreakerRegistry.circuitBreaker("pgCancel")
 
     override suspend fun requestApproval(orderId: String): PgApprovalResult {
         return try {
-            retry.executeSuspendFunction {
-                circuitBreaker.executeSuspendFunction {
-                    val response = restClient.post()
-                        .uri("https://api.tosspayments.com/v1/payments/key-in")
-                        .header("Authorization", "Basic $encodedKey")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(
-                            mapOf(
-                                "amount" to 1000,
-                                "orderId" to orderId,
-                                "cardNumber" to "4330123412341234",
-                                "cardExpirationYear" to "25",
-                                "cardExpirationMonth" to "12",
-                                "customerIdentityNumber" to "881212"
-                            )
+            approvalCircuitBreaker.executeSuspendFunction {
+                val response = restClient.post()
+                    .uri("https://api.tosspayments.com/v1/payments/key-in")
+                    .header("Authorization", "Basic $encodedKey")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(
+                        mapOf(
+                            "amount" to 1000,
+                            "orderId" to orderId,
+                            "cardNumber" to "4330123412341234",
+                            "cardExpirationYear" to "25",
+                            "cardExpirationMonth" to "12",
+                            "customerIdentityNumber" to "881212"
                         )
-                        .retrieve()
-                        .body<PgConfirmResponse>()
+                    )
+                    .retrieve()
+                    .body<PgConfirmResponse>()
 
-                    PgApprovalResult.Success(response?.paymentKey ?: "unknown")
-                }
+                PgApprovalResult.Success(response?.paymentKey ?: "unknown")
             }
         } catch (e: Exception) {
             log.error("🚨 PG사 승인 요청 최종 실패 - orderId: $orderId, reason: ${e.message}")
-            PgApprovalResult.Timeout("PG 통신 실패 (Fallback 동작)")
+            PgApprovalResult.Timeout("PG 승인 통신 실패 - 자동 재시도 없이 보정 워커로 위임")
         }
     }
 
     override suspend fun checkStatus(orderId: String): PgQueryResult {
         return try {
-            retry.executeSuspendFunction {
-                circuitBreaker.executeSuspendFunction {
+            queryRetry.executeSuspendFunction {
+                queryCircuitBreaker.executeSuspendFunction {
                     val response = restClient.get()
                         .uri("https://api.tosspayments.com/v1/payments/orders/$orderId")
                         .header("Authorization", "Basic $encodedKey")
@@ -81,8 +82,8 @@ class TossPgAdapter(
 
     override suspend fun cancelPayment(orderId: String): PgCancelResult {
         return try {
-            retry.executeSuspendFunction {
-                circuitBreaker.executeSuspendFunction {
+            cancelRetry.executeSuspendFunction {
+                cancelCircuitBreaker.executeSuspendFunction {
                     // 실제 취소 API 호출 로직이 들어갈 자리 (여기선 모킹)
                     PgCancelResult.Success("cancel-id")
                 }
