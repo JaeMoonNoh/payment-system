@@ -46,15 +46,30 @@ class PaymentTransaction(
         this.updatedAt = LocalDateTime.now()
     }
 
-    // [행위 2-2] 워커 선점 실패 (Poison Pill)
-    fun markAsFailedByWorker() {
+    // [행위 2-2] 워커 선점 횟수 기록 (Poison Pill)
+    fun claimForReconciliation(): Boolean {
+        check(this.status == PaymentStatus.PENDING || this.status == PaymentStatus.PROCESSING) {
+            "보정 워커 선점은 PENDING 또는 PROCESSING 상태에서만 가능합니다."
+        }
+
         this.retryCount++
+        transitTo(PaymentStatus.PROCESSING)
+
         if (this.retryCount >= 5) {
             transitTo(PaymentStatus.MANUAL_INTERVENTION)
-        } else {
-            // 💡 임계치 미달이면 다음 워커가 잡을 수 있도록 대기열로 돌려보냄
-            transitTo(PaymentStatus.PENDING) 
+            return false
         }
+
+        return true
+    }
+
+    // [행위 2-2] PG 조회 실패 후 다음 보정 사이클로 복귀
+    fun releaseForReconciliationRetry() {
+        check(this.status == PaymentStatus.PROCESSING) {
+            "보정 재시도 복귀는 PROCESSING 상태에서만 가능합니다."
+        }
+
+        transitTo(PaymentStatus.PENDING)
     }
 
     // [행위 2-3] 가짜 404 수신 시 처리

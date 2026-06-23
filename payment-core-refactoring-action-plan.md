@@ -149,24 +149,22 @@
 
 목표: `retry_count`, `pg_query_count`, `cancel_retry_count`의 의미가 문서와 코드에서 일치하도록 만든다.
 
-현재 문제:
+정리된 정책:
 
-- 문서상 `retry_count`는 워커 선점 횟수다.
-- 현재 코드는 선점 시가 아니라 timeout/error 결과 처리 시 `retryCount`를 증가시킨다.
-- 문서상 `cancel_retry_count`는 취소 대상 선점 또는 재시도 횟수인데, 현재 코드는 취소 실패 후 증가시킨다.
+- `retry_count`: reconciliation worker가 선점한 횟수
+- `pg_query_count`: PG 조회에서 404를 받은 횟수
+- `cancel_retry_count`: 취소 API 호출 실패 횟수
+- PG 조회 timeout/error는 이미 선점 시 증가한 `retry_count`를 다시 증가시키지 않는다.
+- 취소 성공은 `cancel_retry_count`를 증가시키지 않는다.
 
 작업:
 
-- [ ] 각 카운터의 의미를 확정한다.
-  - 추천안:
-    - `retry_count`: reconciliation worker가 선점한 횟수
-    - `pg_query_count`: PG 조회에서 404를 받은 횟수
-    - `cancel_retry_count`: 취소 API 호출 실패 횟수
-- [ ] 확정한 의미에 따라 문서 또는 코드를 수정한다.
-- [ ] `claimZombies`에서 `PROCESSING` 전이와 `retry_count++`를 하나의 DB 트랜잭션으로 처리한다.
-- [ ] `recordFake404`는 `pg_query_count`만 증가시키고 `retry_count` 의미를 침범하지 않게 한다.
-- [ ] 취소 워커는 실패 시에만 `cancel_retry_count++` 할지, 선점 시마다 증가시킬지 명확히 정한다.
-- [ ] 카운터별 임계치 도달 테스트를 추가한다.
+- [x] 각 카운터의 의미를 확정한다.
+- [x] 확정한 의미에 따라 문서 또는 코드를 수정한다.
+- [x] `claimZombies`에서 `PROCESSING` 전이와 `retry_count++`를 하나의 DB 트랜잭션으로 처리한다.
+- [x] `recordFake404`는 `pg_query_count`만 증가시키고 `retry_count` 의미를 침범하지 않게 한다.
+- [x] 취소 워커는 실패 시에만 `cancel_retry_count++` 한다.
+- [x] 카운터별 임계치 도달 테스트를 추가한다.
   - `retry_count >= 5`
   - `pg_query_count >= 5`
   - `cancel_retry_count >= 5`

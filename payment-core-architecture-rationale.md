@@ -67,13 +67,14 @@ stateDiagram-v2
 *목표: 환불 실패(망취소) 건에 대한 안전한 격리와 끈질긴 재시도*
 
 1. **취소 대상 선점 [TX 6 시작]**
-   - `CANCEL_PENDING` 상태 데이터 `LIMIT 50` 선점 및 `cancel_retry_count++`.
+   - `CANCEL_PENDING` 상태 데이터 `LIMIT 50` 선점. 이 단계에서는 아직 실패가 확정되지 않았으므로 `cancel_retry_count`를 증가시키지 않음.
    - **[TX 6 종료]**
 2. **망취소 API 재시도 [No TX Area]**
    - 지수적 백오프(Exponential Backoff) 적용 PG사 취소 재호출.
 3. **최종 결과 처리 [TX 7 시작]**
    - 성공 시 `CANCELED` Update.
-   - 누적 5회 실패 시 `MANUAL_REFUND_REQUIRED`로 격상 및 슬랙 알람 발송.
+   - 취소 API 실패 시 `cancel_retry_count++`.
+   - 취소 API 누적 5회 실패 시 `MANUAL_REFUND_REQUIRED`로 격상 및 슬랙 알람 발송.
    - **[TX 7 종료]**
 
 ---
@@ -193,8 +194,8 @@ Poison Pill(`retry_count >= 5`)로 분류되어 `MANUAL_INTERVENTION`으로 격�
 | 컬럼명 | 의미 | Poison Pill 기준 |
 |---|---|---|
 | `retry_count` | 워커가 이 건을 선점한 총 횟수 | `>= 5` → `MANUAL_INTERVENTION` |
-| `pg_query_count` | PG 단건 조회를 시도한 횟수 | `>= 5` → `MANUAL_INTERVENTION` (404 누적) |
-| `cancel_retry_count` | 망취소 재시도 횟수 | `>= 5` → `MANUAL_REFUND_REQUIRED` |
+| `pg_query_count` | PG 단건 조회에서 404를 받은 횟수 | `>= 5` → `MANUAL_INTERVENTION` (404 누적) |
+| `cancel_retry_count` | 취소 API 호출 실패 횟수 | `>= 5` → `MANUAL_REFUND_REQUIRED` |
 
 각 카운터가 독립적으로 증가하여, 장애 원인을 컬럼만 보고도 즉시 파악할 수 있도록 설계.
 

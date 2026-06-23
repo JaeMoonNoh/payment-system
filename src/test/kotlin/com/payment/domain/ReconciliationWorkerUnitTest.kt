@@ -47,6 +47,7 @@ class ReconciliationWorkerUnitTest {
         // then
         val healedTx = fakeRepository.findById("zombie-1")!!
         assertEquals(PaymentStatus.SUCCESS, healedTx.status)
+        assertEquals(1, healedTx.retryCount)
     }
 
     @Test
@@ -70,6 +71,56 @@ class ReconciliationWorkerUnitTest {
         // then
         val healedTx = fakeRepository.findById("zombie-2")!!
         assertEquals(PaymentStatus.PENDING, healedTx.status) 
+        assertEquals(1, healedTx.retryCount)
         assertEquals(1, healedTx.pgQueryCount) 
+    }
+
+    @Test
+    fun `PG사 조회 타임아웃은 retryCount를 추가 증가시키지 않고 PENDING으로 복귀시킨다`() = runBlocking {
+        // given
+        val zombieTx = PaymentTransaction(
+            orderId = "zombie-3",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PENDING,
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
+        )
+        fakeRepository.save(zombieTx)
+
+        fakeGateway.setDefaultQueryResult(PgQueryResult.Timeout("PG timeout"))
+
+        // when
+        reconciliationWorker.healZombies()
+
+        // then
+        val healedTx = fakeRepository.findById("zombie-3")!!
+        assertEquals(PaymentStatus.PENDING, healedTx.status)
+        assertEquals(1, healedTx.retryCount)
+        assertEquals(0, healedTx.pgQueryCount)
+    }
+
+    @Test
+    fun `워커 선점 횟수가 5회에 도달하면 PG 조회 없이 MANUAL_INTERVENTION으로 격리한다`() = runBlocking {
+        // given
+        val poisonPillTx = PaymentTransaction(
+            orderId = "zombie-4",
+            userId = 1L,
+            cartId = 100L,
+            status = PaymentStatus.PENDING,
+            retryCount = 4,
+            createdAt = LocalDateTime.now().minusMinutes(5),
+            updatedAt = LocalDateTime.now().minusMinutes(5)
+        )
+        fakeRepository.save(poisonPillTx)
+
+        // when
+        reconciliationWorker.healZombies()
+
+        // then
+        val healedTx = fakeRepository.findById("zombie-4")!!
+        assertEquals(PaymentStatus.MANUAL_INTERVENTION, healedTx.status)
+        assertEquals(5, healedTx.retryCount)
+        assertEquals(0, fakeGateway.queryCallCount)
     }
 }

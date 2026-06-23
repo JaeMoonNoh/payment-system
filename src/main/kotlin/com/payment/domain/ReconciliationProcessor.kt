@@ -12,12 +12,18 @@ class ReconciliationProcessor(
     @Transactional
     fun claimZombies(limit: Int): List<PaymentTransaction> {
         val zombies = paymentRepository.findZombiesAndLock(limit)
+        val claimed = mutableListOf<PaymentTransaction>()
+
         zombies.forEach {
-            it.transitTo(PaymentStatus.PROCESSING)
+            val shouldProcess = it.claimForReconciliation()
             // 💡 JPA 더티체킹이 아닌 명시적 save로 영속화
-            paymentRepository.save(it)
+            val saved = paymentRepository.save(it)
+            if (shouldProcess) {
+                claimed += saved
+            }
         }
-        return zombies
+
+        return claimed
     }
 
     @Transactional
@@ -32,7 +38,7 @@ class ReconciliationProcessor(
                 is PgQueryResult.Success -> tx.transitTo(PaymentStatus.SUCCESS)
                 is PgQueryResult.Failed -> tx.transitTo(PaymentStatus.FAILED)
                 is PgQueryResult.NotFound -> tx.recordFake404()
-                is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.markAsFailedByWorker() 
+                is PgQueryResult.Timeout, is PgQueryResult.Error -> tx.releaseForReconciliationRetry()
             }
             // 💡 JPA 더티체킹이 아닌 명시적 save로 영속화
             paymentRepository.save(tx)

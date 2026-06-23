@@ -23,17 +23,19 @@ class PaymentTransactionDomainTest {
     }
 
     @Test
-    fun `워커가 5번 연속 선점 후 실패하면 MANUAL_INTERVENTION 상태로 격리된다`() {
+    fun `워커가 5번째 선점하면 MANUAL_INTERVENTION 상태로 격리된다`() {
         // given
-        val tx = PaymentTransaction("order-1", 1L, 100L, PaymentStatus.PROCESSING)
+        val tx = PaymentTransaction("order-1", 1L, 100L, PaymentStatus.PENDING)
 
         // when
-        repeat(5) {
-            tx.transitTo(PaymentStatus.PROCESSING)
-            tx.markAsFailedByWorker()
+        repeat(4) {
+            tx.claimForReconciliation()
+            tx.releaseForReconciliationRetry()
         }
+        val shouldProcess = tx.claimForReconciliation()
 
         // then
+        assertEquals(false, shouldProcess)
         assertEquals(5, tx.retryCount)
         assertEquals(PaymentStatus.MANUAL_INTERVENTION, tx.status)
     }
@@ -50,6 +52,7 @@ class PaymentTransactionDomainTest {
         }
 
         // then
+        assertEquals(0, tx.retryCount)
         assertEquals(5, tx.pgQueryCount)
         assertEquals(PaymentStatus.MANUAL_INTERVENTION, tx.status)
     }

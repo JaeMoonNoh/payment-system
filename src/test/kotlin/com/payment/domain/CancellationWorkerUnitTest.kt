@@ -51,6 +51,7 @@ class CancellationWorkerUnitTest {
         // then: 도메인 상태가 CANCELED(취소 완료)로 변경되어야 함
         val resultTx = fakeRepository.findById("cancel-1")!!
         assertEquals(PaymentStatus.CANCELED, resultTx.status)
+        assertEquals(0, resultTx.cancelRetryCount)
     }
 
     @Test

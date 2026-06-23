@@ -106,8 +106,8 @@
 > | 컬럼명 | 의미 | 임계치 도달 시 |
 > |---|---|---|
 > | `retry_count` | 워커가 이 건을 선점한 총 횟수 | `>= 5` → `MANUAL_INTERVENTION` |
-> | `pg_query_count` | PG 단건 조회 시도 횟수 (404 누적) | `>= 5` → `MANUAL_INTERVENTION` |
-> | `cancel_retry_count` | 망취소 재시도 횟수 | `>= 5` → `MANUAL_REFUND_REQUIRED` |
+> | `pg_query_count` | PG 단건 조회 404 횟수 | `>= 5` → `MANUAL_INTERVENTION` |
+> | `cancel_retry_count` | 망취소 API 실패 횟수 | `>= 5` → `MANUAL_REFUND_REQUIRED` |
 
 ---
 
@@ -137,13 +137,14 @@
 - [ ] **Test 2:** `cancel_retry_count >= 5` 도달 시 `MANUAL_REFUND_REQUIRED`로 변경되고 슬랙 알람이 발생하는가?
 - [ ] **Test 3:** `cancel_retry_count` 증가가 기능 B의 `retry_count`에 영향을 주지 않는가? (카운터 독립성 검증)
 - [ ] **구현**
-  - [ ] `CANCEL_PENDING` 대상 선점 및 `cancel_retry_count++`
+  - [ ] `CANCEL_PENDING` 대상 선점
   - [ ] Resilience4j Exponential Backoff 기반 망취소 API 재호출
   - [ ] 취소 성공 시 `status = 'CANCELED'`
+  - [ ] 취소 실패 시 `cancel_retry_count++`
   - [ ] `cancel_retry_count >= 5` 도달 시 `MANUAL_REFUND_REQUIRED` + 슬랙 알람 발송
   - [ ] 💡 망취소 실패는 "돈이 빠져나간 채 취소가 안 된 상태"다. 일반 retry 로직과 카운터를 공유하면 원인 추적이 불가능하므로 전용 파이프라인으로 완전히 격리한다.
 - [ ] **도출된 파라미터**
-  - `cancel_retry_count` — 망취소 재시도 횟수를 `retry_count`와 독립적으로 추적하기 위한 카운터
+  - `cancel_retry_count` — 망취소 API 실패 횟수를 `retry_count`와 독립적으로 추적하기 위한 카운터
   - `MANUAL_REFUND_REQUIRED` — 자동화 한계를 넘어 사람이 반드시 개입해야 함을 명시하는 최종 격리 상태값
 
 ---
@@ -195,7 +196,7 @@
 | `cart_id` | 이중 결제 차단 조건 (행위 1-1) | |
 | `status` | 모든 상태 전이 행위 | `PENDING` / `PROCESSING` / `SUCCESS` / `FAILED` / `CANCEL_PENDING` / `CANCELED` / `MANUAL_INTERVENTION` / `MANUAL_REFUND_REQUIRED` |
 | `retry_count` | Poison Pill 격리 (행위 2-2) | 워커 선점 횟수, 기본값 0 |
-| `pg_query_count` | 가짜 404 방어 (행위 2-3) | PG 단건 조회 시도 횟수, `retry_count`와 분리, 기본값 0 |
-| `cancel_retry_count` | 망취소 재시도 (행위 3-1) | 취소 전용 카운터, 기본값 0 |
+| `pg_query_count` | 가짜 404 방어 (행위 2-3) | PG 단건 조회 404 횟수, `retry_count`와 분리, 기본값 0 |
+| `cancel_retry_count` | 망취소 재시도 (행위 3-1) | 취소 API 실패 횟수, 기본값 0 |
 | `created_at` | 좀비 PENDING 감지 (행위 2-1) | 3분 초과 판단 기준 |
 | `updated_at` | 좀비 PROCESSING 감지 (행위 2-1) | 10분 초과 판단 기준, 선점 시마다 갱신 |
